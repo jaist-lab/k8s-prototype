@@ -1,0 +1,188 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: optimum-benchmark-configs
+  namespace: ml-benchmark
+data:
+  llm-inference-benchmark.yaml: |
+    defaults:
+      - benchmark: pytorch
+      - launcher: process
+      - scenario: inference
+      - backend: pytorch
+
+    benchmark:
+      name: llm-inference-benchmark
+      
+    launcher:
+      device_isolation: true
+      log_level: INFO
+
+    scenario:
+      warmup_runs: 10
+      iterations: 100
+      input_shapes:
+        batch_size: [1, 2, 4, 8]
+        sequence_length: [128, 256, 512, 1024]
+      generate_kwargs:
+        max_new_tokens: 100
+        do_sample: false
+        use_cache: true
+      forward_kwargs:
+        output_attentions: false
+        output_hidden_states: false
+      memory: true
+      latency: true
+      throughput: true
+      energy: true
+
+    backend:
+      model: microsoft/DialoGPT-medium
+      device: cuda
+      device_ids: [0]
+      no_weights: false
+      torch_dtype: float16
+      trust_remote_code: true
+      
+  llm-training-benchmark.yaml: |
+    defaults:
+      - benchmark: pytorch
+      - launcher: torchrun
+      - scenario: training
+      - backend: pytorch
+
+    benchmark:
+      name: llm-training-benchmark
+      
+    launcher:
+      nproc_per_node: 4
+      nnodes: 1
+
+    scenario:
+      warmup_steps: 5
+      iterations: 50
+      input_shapes:
+        batch_size: [8, 16, 32]
+        sequence_length: [512, 1024]
+      training_kwargs:
+        learning_rate: 1e-4
+        weight_decay: 0.01
+        warmup_ratio: 0.1
+        dataloader_drop_last: true
+        dataloader_num_workers: 4
+      memory: true
+      latency: true
+      throughput: true
+      energy: true
+
+    backend:
+      model: microsoft/DialoGPT-medium
+      device: cuda
+      no_weights: false
+      torch_dtype: float16
+
+  optimum-onnx-benchmark.yaml: |
+    defaults:
+      - benchmark: optimum
+      - launcher: process
+      - scenario: inference
+      - backend: onnxruntime
+
+    benchmark:
+      name: optimum-onnx-benchmark
+      
+    scenario:
+      warmup_runs: 10
+      iterations: 100
+      input_shapes:
+        batch_size: [1, 2, 4, 8]
+        sequence_length: [256, 512]
+      memory: true
+      latency: true
+      throughput: true
+      energy: true
+
+    backend:
+      model: microsoft/DialoGPT-medium
+      device: cuda
+      provider: CUDAExecutionProvider
+      session_options:
+        enable_mem_pattern: true
+        enable_mem_reuse: true
+      provider_options:
+        device_id: 0
+
+  distributed-training-benchmark.yaml: |
+    defaults:
+      - benchmark: pytorch
+      - launcher: torchrun  
+      - scenario: training
+      - backend: pytorch
+
+    benchmark:
+      name: distributed-training-benchmark
+      
+    launcher:
+      nproc_per_node: 4
+      nnodes: 2
+      
+    scenario:
+      warmup_steps: 3
+      iterations: 20
+      input_shapes:
+        batch_size: [16, 32]
+        sequence_length: [512, 1024]
+      training_kwargs:
+        learning_rate: 2e-4
+        per_device_train_batch_size: 8
+        gradient_accumulation_steps: 2
+        dataloader_drop_last: true
+      memory: true
+      latency: true
+      throughput: true
+      energy: true
+
+    backend:
+      model: microsoft/DialoGPT-large
+      device: cuda
+      torch_dtype: float16
+      use_better_transformer: true
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-nginx-config
+  namespace: ml-training
+data:
+  default.conf: |
+    server {
+        listen 80;
+        server_name localhost;
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location /api/ {
+            proxy_pass http://pytorch-job-api-service:80/api/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /benchmark/ {
+            proxy_pass http://benchmark-api-service:80/benchmark/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+
+        location /health {
+            access_log off;
+            return 200 "healthy\n";
+            add_header Content-Type text/plain;
+        }
+    }

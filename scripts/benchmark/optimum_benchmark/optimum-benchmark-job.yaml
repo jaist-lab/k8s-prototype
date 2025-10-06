@@ -1,0 +1,98 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: optimum-benchmark-cuda-job
+  namespace: default
+  labels:
+    app: optimum-benchmark
+    version: cuda
+    workload: gpu-compute
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: optimum-benchmark
+        version: cuda
+        workload: gpu-compute
+    spec:
+      tolerations:
+      - key: "dedicated"
+        operator: "Equal"
+        value: "gpu-compute"
+        effect: "NoSchedule"
+      
+      containers:
+      - name: optimum-benchmark
+        image: pytorch/pytorch:2.4.0-cuda12.1-cudnn9-devel
+        
+        resources:
+          limits:
+            nvidia.com/gpu: 1
+            memory: "16Gi"
+            cpu: "8"
+          requests:
+            nvidia.com/gpu: 1
+            memory: "8Gi"
+            cpu: "4"
+        
+        env:
+        - name: CUDA_VISIBLE_DEVICES
+          value: "0"
+        - name: NVIDIA_VISIBLE_DEVICES
+          value: "all"
+        - name: NVIDIA_DRIVER_CAPABILITIES
+          value: "compute,utility"
+        
+        volumeMounts:
+        - name: benchmark-config
+          mountPath: /app/config
+          readOnly: true
+        - name: benchmark-results
+          mountPath: /app/results
+        
+        command: ["/bin/bash"]
+        args: 
+        - "-c"
+        - |
+          echo "=== GPU確認 ==="
+          nvidia-smi
+          
+          echo "=== optimum-benchmarkインストール ==="
+          pip install optimum-benchmark
+          
+          echo "=== Python API ベンチマーク実行 ==="
+          cd /app
+          python /app/config/run_benchmark.py
+          
+          echo "=== 最終結果 ==="
+          find /app/results -type f | head -10
+          ls -la /app/results/
+      
+      volumes:
+      - name: benchmark-config
+        configMap:
+          name: optimum-benchmark-config
+          defaultMode: 0755
+      - name: benchmark-results
+        persistentVolumeClaim:
+          claimName: benchmark-results-pvc
+      
+      restartPolicy: Never
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: benchmark-results-pvc
+  namespace: default
+  labels:
+    app: optimum-benchmark
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: local-path

@@ -1,0 +1,61 @@
+2025-08-01T15:41:30.438469535+09:00 ==================================================
+2025-08-01T15:41:30.438524990+09:00 PyTorch H100 NVL テスト開始
+2025-08-01T15:41:30.438531090+09:00 ==================================================
+2025-08-01T15:41:30.438534951+09:00 PyTorch version: 2.1.0
+2025-08-01T15:41:30.438538539+09:00 CUDA available: True
+2025-08-01T15:41:30.438541921+09:00 CUDA device count: 1
+2025-08-01T15:41:30.438545361+09:00 Current device: 0
+2025-08-01T15:41:30.438550330+09:00 Device name: NVIDIA H100 NVL
+2025-08-01T15:41:30.438554085+09:00 Device capability: (9, 0)
+2025-08-01T15:41:30.438557610+09:00 Total GPU memory: 93.1 GB
+2025-08-01T15:41:30.438561215+09:00 
+2025-08-01T15:41:30.438565292+09:00 🧪 PyTorch GPU計算テスト開始...
+2025-08-01T15:41:30.438568901+09:00 1. 小規模行列演算テスト...
+2025-08-01T15:41:30.438572300+09:00    小規模演算完了: 0.0216秒
+2025-08-01T15:41:30.438575767+09:00 2. 中規模行列演算テスト...
+2025-08-01T15:41:30.438579335+09:00    中規模演算完了: 0.0019秒
+2025-08-01T15:41:30.438583192+09:00 3. 大規模行列演算テスト...
+2025-08-01T15:41:30.438586615+09:00    大規模演算完了: 0.0001秒
+2025-08-01T15:41:30.438589710+09:00 
+2025-08-01T15:41:30.438593470+09:00 GPU memory allocated: 1.15 GB
+2025-08-01T15:41:30.438597048+09:00 GPU memory reserved: 1.45 GB
+2025-08-01T15:41:30.438600136+09:00 
+2025-08-01T15:41:30.438604365+09:00 4. Tensor Core (BF16) テスト...
+2025-08-01T15:41:30.438608336+09:00    BF16演算完了: 0.0509秒
+2025-08-01T15:41:30.438611816+09:00 
+2025-08-01T15:41:30.438615650+09:00 ✅ PyTorch H100 NVLテスト完了
+2025-08-01T15:41:30.438619770+09:00 ==================================================
+
+2025-08-01T15:52:57.412683776+09:00 2025-08-01 06:52:57.412240: I tensorflow/core/util/port.cc:110] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2025-08-01T15:52:57.461685338+09:00 2025-08-01 06:52:57.461250: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+2025-08-01T15:52:57.461727848+09:00 To enable the following instructions: AVX2 AVX512F AVX512_VNNI AVX512_BF16 AVX_VNNI AMX_TILE AMX_INT8 AMX_BF16 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2025-08-01T15:52:59.124698595+09:00 2025-08-01 06:52:59.124249: W tensorflow/core/common_runtime/gpu/gpu_device.cc:2052] TensorFlow was not built with CUDA kernel binaries compatible with compute capability 9.0. CUDA kernels will be jit-compiled from PTX, which could take 30 minutes or longer.
+2025-08-01T15:52:59.151145728+09:00 2025-08-01 06:52:59.150758: W tensorflow/core/common_runtime/gpu/gpu_device.cc:2052] TensorFlow was not built with CUDA kernel binaries compatible with compute capability 9.0. CUDA kernels will be jit-compiled from PTX, which could take 30 minutes or longer.
+2025-08-01T15:52:59.507367571+09:00 2025-08-01 06:52:59.506925: I tensorflow/core/common_runtime/gpu/gpu_device.cc:1639] Created device /job:localhost/replica:0/task:0/device:GPU:0 with 92991 MB memory:  -> device: 0, name: NVIDIA H100 NVL, pci bus id: 0000:27:00.0, compute capability: 9.0
+2025-08-01T15:53:00.423941471+09:00 2025-08-01 06:53:00.423633: I tensorflow/compiler/xla/stream_executor/cuda/cuda_blas.cc:606] TensorFloat-32 will be used for the matrix multiplication. This will only be logged once.
+2025-08-01T15:53:08.446702847+09:00 2025-08-01 06:53:08.446231: I tensorflow/compiler/xla/stream_executor/cuda/cuda_dnn.cc:432] Loaded cuDNN version 8600
+2025-08-01T15:53:19.290984590+09:00 ==================================================
+2025-08-01T15:53:19.291049300+09:00 TensorFlow H100 NVL テスト開始
+2025-08-01T15:53:19.291057420+09:00 ==================================================
+2025-08-01T15:53:19.291063260+09:00 TensorFlow version: 2.13.0
+2025-08-01T15:53:19.291068789+09:00 GPU devices: [PhysicalDevice(name='/physical_device:GPU:0', device_type='GPU')]
+2025-08-01T15:53:19.291074146+09:00 GPU 0: NVIDIA H100 NVL
+2025-08-01T15:53:19.291078811+09:00 Compute capability: (9, 0)
+2025-08-01T15:53:19.291082876+09:00 
+2025-08-01T15:53:19.291087955+09:00 �� TensorFlow GPU計算テスト開始...
+2025-08-01T15:53:19.291092451+09:00 1. 小規模行列演算テスト...
+2025-08-01T15:53:19.291096880+09:00    小規模演算完了: 0.0404秒
+2025-08-01T15:53:19.291101551+09:00 2. 中規模行列演算テスト...
+2025-08-01T15:53:19.291105951+09:00    中規模演算完了: 0.0309秒
+2025-08-01T15:53:19.291110366+09:00 3. CNN演算テスト...
+2025-08-01T15:53:19.291114904+09:00    CNN演算完了: 8.3256秒
+2025-08-01T15:53:19.291119266+09:00    結果形状: (32, 224, 224, 64)
+2025-08-01T15:53:19.291123577+09:00 4. Mixed Precision テスト...
+2025-08-01T15:53:19.291128310+09:00    Mixed Precision演算完了: 0.0290秒
+2025-08-01T15:53:19.291153040+09:00 
+2025-08-01T15:53:19.291158530+09:00 ✅ TensorFlow H100 NVLテスト完了
+2025-08-01T15:53:19.291163207+09:00 ==================================================
+
+
+
+

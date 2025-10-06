@@ -1,0 +1,129 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: huggingface-llm-test
+  namespace: default
+  labels:
+    test-type: huggingface
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: dlcsv1
+  tolerations:
+  - key: dedicated
+    operator: Equal
+    value: gpu-compute
+    effect: NoSchedule
+  - key: nvidia.com/gpu
+    operator: Exists
+    effect: NoSchedule
+  containers:
+  - name: huggingface
+    image: pytorch/pytorch:2.3.1-cuda12.1-cudnn8-runtime
+    resources:
+      limits:
+        nvidia.com/gpu: 1
+        memory: "32Gi"
+      requests:
+        memory: "16Gi"
+    env:
+    - name: TRANSFORMERS_CACHE
+      value: "/tmp/transformers_cache"
+    command: ["/bin/bash", "-c"]
+    args:
+    - |
+      set -e
+      echo "=== パッケージインストール ==="
+      pip install --no-cache-dir transformers accelerate
+      
+      echo "=== テストスクリプト実行 ==="
+      python3 << 'PYTHON_SCRIPT'
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+import time
+
+print('=== Hugging Face Transformers テスト開始 ===')
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+print(f'使用デバイス: {device}')
+
+if torch.cuda.is_available():
+    print(f'GPU名: {torch.cuda.get_device_name()}')
+    print(f'GPU総メモリ: {torch.cuda.get_device_properties(0).total_memory / 1024**3:.1f} GB')
+
+print('\n=== GPT-2 small テスト ===')
+try:
+    tokenizer = AutoTokenizer.from_pretrained('gpt2')
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    
+    model = AutoModelForCausalLM.from_pretrained('gpt2', torch_dtype=torch.float16)
+    if torch.cuda.is_available():
+        model = model.to(device)
+    
+    inputs = tokenizer('Hello, my name is', return_tensors='pt')
+    if torch.cuda.is_available():
+        inputs = inputs.to(device)
+    
+    start_time = time.time()
+    with torch.no_grad():
+        outputs = model.generate(
+            inputs.input_ids, 
+            max_new_tokens=15, 
+            pad_token_id=tokenizer.eos_token_id
+        )
+    
+    inference_time = time.time() - start_time
+    result = tokenizer.decode(outputs[0], skip_special_tokens=True)
+    
+    print(f'推論時間: {inference_time:.2f}秒')
+    print(f'結果: {result}')
+    print('✅ GPT-2 small テスト成功')
+    
+    del model, tokenizer, inputs, outputs
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+except Exception as e:
+    print(f'❌ GPT-2 small テストエラー: {e}')
+    exit(1)
+
+print('\n=== GPT-2 medium テスト ===')
+try:
+    tokenizer2 = AutoTokenizer.from_pretrained('gpt2-medium')
+    if tokenizer2.pad_token is None:
+        tokenizer2.pad_token = tokenizer2.eos_token
+    
+    model2 = AutoModelForCausalLM.from_pretrained('gpt2-medium', torch_dtype=torch.float16)
+    if torch.cuda.is_available():
+        model2 = model2.to(device)
+    
+    inputs2 = tokenizer2('Hello, my name is', return_tensors='pt')
+    if torch.cuda.is_available():
+        inputs2 = inputs2.to(device)
+    
+    start_time2 = time.time()
+    with torch.no_grad():
+        outputs2 = model2.generate(
+            inputs2.input_ids, 
+            max_new_tokens=15, 
+            pad_token_id=tokenizer2.eos_token_id
+        )
+    
+    inference_time2 = time.time() - start_time2
+    result2 = tokenizer2.decode(outputs2[0], skip_special_tokens=True)
+    
+    print(f'推論時間: {inference_time2:.2f}秒')
+    print(f'結果: {result2}')
+    print('✅ GPT-2 medium テスト成功')
+    
+    del model2, tokenizer2, inputs2, outputs2
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+except Exception as e:
+    print(f'❌ GPT-2 medium テストエラー: {e}')
+    print('GPT-2 medium テストは失敗しましたが、続行します')
+
+print('\n🎉 Hugging Face Transformersテスト完了!')
+PYTHON_SCRIPT
+

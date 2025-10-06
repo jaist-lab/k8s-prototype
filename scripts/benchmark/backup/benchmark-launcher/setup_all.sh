@@ -1,0 +1,9 @@
+./step1.create_working_directory.sh
+./step2.install_kubeflowTrainingOperator.sh
+./step3.create_namespace_and_rbac.sh
+./step4.create_shared_storage.sh
+./step5.create_configmap.sh
+./step6.create_backend_api.sh
+./step7.create_frontend.sh
+./step8.build_docker_imagefiles.sh
+./step9.deploy_pytorch_image.sh

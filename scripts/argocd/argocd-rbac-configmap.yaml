@@ -1,0 +1,23 @@
+# argocd-rbac-configmap.yaml
+# ArgoCD RBAC設定（基本版）
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+data:
+  # 基本RBAC設定
+  policy.default: role:readonly
+  
+  # 管理者権限設定
+  policy.csv: |
+    p, role:admin, applications, *, */*, allow
+    p, role:admin, clusters, *, *, allow
+    p, role:admin, repositories, *, *, allow
+    g, admin, role:admin
+    
+    # 読み取り専用ユーザー設定
+    p, role:readonly, applications, get, */*, allow
+    p, role:readonly, clusters, get, *, allow
+    p, role:readonly, repositories, get, *, allow

@@ -1,0 +1,85 @@
+# sample-application.yaml
+# ArgoCD サンプルApplication（GPU環境保護対応）
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sample-nginx
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/argoproj/argocd-example-apps.git
+    targetRevision: HEAD
+    path: guestbook
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+  # 🔧 重要: GPU環境保護設定
+  ignoreDifferences:
+  - group: apps
+    kind: Deployment
+    jsonPointers:
+    - /spec/template/spec/nodeSelector
+    - /spec/template/spec/affinity
+    - /spec/template/spec/tolerations
+
+---
+```yaml
+# sample-application.yaml（続き）
+# ArgoCD サンプルApplication（GPU環境保護対応）
+
+---
+# サンプル用のGPU保護Deployment Override
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gpu-protection-overlay
+  namespace: argocd
+data:
+  kustomization.yaml: |
+    apiVersion: kustomize.config.k8s.io/v1beta1
+    kind: Kustomization
+    
+    resources:
+    - ../base
+    
+    patchesStrategicMerge:
+    - gpu-protection-patch.yaml
+  
+  gpu-protection-patch.yaml: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: guestbook-ui
+    spec:
+      template:
+        spec:
+          # GPU環境保護設定
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["node101", "node102", "node103", "node104","node105", "master"]
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["node101", "node102", "node103", "node104","node105"]
+          tolerations:
+          - key: node-role.kubernetes.io/control-plane
+            effect: NoSchedule
+            operator: Exists

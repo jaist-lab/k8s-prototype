@@ -1,0 +1,55 @@
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: gpu-benchmark
+  namespace: argo
+spec:
+  serviceAccountName: argo  # 追加
+  entrypoint: gpu-test
+  tolerations:
+  - key: dedicated
+    operator: Equal
+    value: gpu-compute
+    effect: NoSchedule
+  arguments:
+    parameters:
+    - name: batch-size
+      value: "8"
+  templates:
+  - name: gpu-test
+    container:
+      image: pytorch/pytorch:2.1.0-cuda12.1-cudnn8-runtime
+      command: [python, -c]
+      args:
+      - |
+        import torch
+        import time
+        print("GPU Benchmark Starting")
+        print(f"Batch Size: {{workflow.parameters.batch-size}}")
+        
+        if torch.cuda.is_available():
+            device_name = torch.cuda.get_device_name(0)
+            memory_gb = torch.cuda.get_device_properties(0).total_memory / 1e9
+            print(f"GPU: {device_name}")
+            print(f"Memory: {memory_gb:.2f} GB")
+            
+            x = torch.randn(100, 100, device='cuda')
+            start = time.time()
+            for _ in range(1000):
+                y = torch.matmul(x, x)
+            torch.cuda.synchronize()
+            elapsed = time.time() - start
+            print(f"Benchmark time: {elapsed:.3f}s")
+            print("GPU benchmark completed successfully")
+        else:
+            print("CUDA not available")
+      
+      resources:
+        requests:
+          nvidia.com/gpu: "1"
+          memory: "2Gi"
+          cpu: "1"
+        limits:
+          nvidia.com/gpu: "1"
+          memory: "4Gi"
+          cpu: "2"

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ml-benchmark
+  labels:
+    name: ml-benchmark
+    app: optimum-benchmark

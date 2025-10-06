@@ -1,0 +1,138 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: benchmark-configs
+  namespace: ml-benchmark
+  labels:
+    app: optimum-benchmark
+data:
+  pytorch_bert.yaml: |
+    defaults:
+      - benchmark_config
+
+    benchmark_name: pytorch_bert
+    
+    backend:
+      _target_: optimum_benchmark.backends.pytorch.config.PyTorchConfig
+      model: bert-base-uncased
+      device: cuda
+      device_ids: "0"
+      no_weights: false
+      torch_dtype: float16
+      
+    launcher:
+      _target_: optimum_benchmark.launchers.process.config.ProcessConfig
+      
+    scenario:
+      _target_: optimum_benchmark.scenarios.inference.config.InferenceConfig
+      latency: true
+      memory: true
+      energy: false
+      input_shapes:
+        batch_size: [1, 2, 4, 8]
+        sequence_length: [16, 32, 64, 128, 256, 512]
+      warmup_runs: 10
+      
+    hydra:
+      job:
+        chdir: true
+
+  vllm_llama.yaml: |
+    defaults:
+      - benchmark_config
+
+    benchmark_name: vllm_llama
+    
+    backend:
+      _target_: optimum_benchmark.backends.vllm.config.vLLMConfig
+      model: meta-llama/Llama-2-7b-chat-hf
+      device: cuda
+      device_ids: "0"
+      dtype: float16
+      max_model_len: 2048
+      
+    launcher:
+      _target_: optimum_benchmark.launchers.process.config.ProcessConfig
+      
+    scenario:
+      _target_: optimum_benchmark.scenarios.inference.config.InferenceConfig
+      latency: true
+      memory: true
+      energy: true
+      new_tokens: 50
+      warmup_runs: 5
+
+  onnx_resnet.yaml: |
+    defaults:
+      - benchmark_config
+
+    benchmark_name: onnx_resnet
+    
+    backend:
+      _target_: optimum_benchmark.backends.onnxruntime.config.ORTConfig
+      model: microsoft/resnet-50
+      device: cuda
+      device_ids: "0"
+      provider: CUDAExecutionProvider
+      
+    launcher:
+      _target_: optimum_benchmark.launchers.process.config.ProcessConfig
+      
+    scenario:
+      _target_: optimum_benchmark.scenarios.inference.config.InferenceConfig
+      latency: true
+      memory: true
+      input_shapes:
+        batch_size: [1, 4, 8, 16, 32]
+      warmup_runs: 10
+
+  benchmark_runner.py: |
+    #!/usr/bin/env python3
+    """
+    Kubernetes向けOptimum-Benchmarkランナー
+    """
+    import os
+    import json
+    import logging
+    from pathlib import Path
+    from optimum_benchmark import Benchmark, BenchmarkConfig
+    from optimum_benchmark.logging_utils import setup_logging
+
+    def run_benchmark(config_path: str, output_dir: str):
+        """ベンチマーク実行"""
+        setup_logging(level="INFO", handlers=["console"])
+        
+        config = BenchmarkConfig.from_yaml(config_path)
+        benchmark = Benchmark(config)
+        
+        # ベンチマーク実行
+        report = benchmark.launch()
+        
+        # 結果保存
+        output_path = Path(output_dir)
+        output_path.mkdir(parents=True, exist_ok=True)
+        
+        # JSON形式で保存
+        with open(output_path / "benchmark_report.json", "w") as f:
+            json.dump(report.to_dict(), f, indent=2)
+            
+        # サマリー出力
+        print(f"Benchmark completed: {config.benchmark_name}")
+        print(f"Results saved to: {output_path}")
+        
+        return report
+
+    if __name__ == "__main__":
+        config_file = os.getenv("BENCHMARK_CONFIG", "pytorch_bert.yaml")
+        output_directory = os.getenv("OUTPUT_DIR", "/results")
+        
+        run_benchmark(f"/configs/{config_file}", output_directory)
+
+  requirements.txt: |
+    optimum-benchmark
+    torch
+    transformers
+    accelerate
+    datasets
+    pillow
+    requests

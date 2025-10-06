@@ -1,0 +1,225 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pytorch-job-api
+  namespace: ml-training
+  labels:
+    app: pytorch-job-api
+    component: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pytorch-job-api
+  template:
+    metadata:
+      labels:
+        app: pytorch-job-api
+        component: backend
+    spec:
+      serviceAccountName: pytorch-job-launcher
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values: ["master", "node101", "node102", "node103", "node104","node105"]
+      containers:
+      - name: api
+        image: /pytorch-job-api:v2.0
+        ports:
+        - containerPort: 8000
+        env:
+        - name: KUBERNETES_NAMESPACE
+          value: "ml-training"
+        - name: BENCHMARK_NAMESPACE
+          value: "ml-benchmark"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "200m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pytorch-job-frontend
+  namespace: ml-training
+  labels:
+    app: pytorch-job-frontend
+    component: frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pytorch-job-frontend
+  template:
+    metadata:
+      labels:
+        app: pytorch-job-frontend
+        component: frontend
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values: ["master", "node101", "node102", "node103", "node104","node105"]
+      containers:
+      - name: frontend
+        image: /pytorch-job-frontend:v2.0
+        ports:
+        - containerPort: 80
+        volumeMounts:
+        - name: frontend-config
+          mountPath: /etc/nginx/conf.d
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+      volumes:
+      - name: frontend-config
+        configMap:
+          name: frontend-nginx-config
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pytorch-job-api-service
+  namespace: ml-training
+  labels:
+    app: pytorch-job-api
+spec:
+  selector:
+    app: pytorch-job-api
+  ports:
+  - port: 80
+    targetPort: 8000
+    protocol: TCP
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pytorch-job-frontend-service
+  namespace: ml-training
+  labels:
+    app: pytorch-job-frontend
+spec:
+  selector:
+    app: pytorch-job-frontend
+  ports:
+  - port: 80
+    targetPort: 80
+    protocol: TCP
+  type: ClusterIP
+
+---
+# NodePort Service（外部アクセス用）
+apiVersion: v1
+kind: Service
+metadata:
+  name: pytorch-job-ui-nodeport
+  namespace: ml-training
+  labels:
+    app: pytorch-job-frontend
+spec:
+  selector:
+    app: pytorch-job-frontend
+  ports:
+  - port: 80
+    targetPort: 80
+    nodePort: 30880
+    protocol: TCP
+  type: NodePort
+
+---
+# Monitoring用ServiceMonitor（既存Prometheus Stack対応）
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: pytorch-job-metrics
+  namespace: ml-training
+  labels:
+    app: pytorch-job-api
+    release: prometheus-cluster
+spec:
+  selector:
+    matchLabels:
+      app: pytorch-job-api
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 30s
+
+---
+# Benchmark結果表示用Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: benchmark-api-service
+  namespace: ml-benchmark
+  labels:
+    app: benchmark-api
+spec:
+  selector:
+    app: pytorch-job-api
+  ports:
+  - port: 80
+    targetPort: 8000
+  type: ClusterIP
+
+---
+# Ingress設定（既存nginx-ingress利用）
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pytorch-job-ui-ingress
+  namespace: ml-training
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: pytorch-jobs.local
+    http:
+      paths:
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: pytorch-job-api-service
+            port:
+              number: 80
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: pytorch-job-frontend-service
+            port:
+              number: 80

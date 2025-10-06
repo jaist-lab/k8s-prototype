@@ -1,0 +1,119 @@
+# pytorch-test.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pytorch-h100-test
+  namespace: default
+  labels:
+    test-type: pytorch
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: dlcsv1 
+
+  tolerations:
+  - key: dedicated
+    operator: Equal
+    value: gpu-compute
+    effect: NoSchedule
+  - key: nvidia.com/gpu
+    operator: Exists
+    effect: NoSchedule
+    
+  containers:
+  - name: pytorch
+    image: pytorch/pytorch:2.1.0-cuda12.1-cudnn8-runtime
+    
+    resources:
+      limits:
+        nvidia.com/gpu: 1
+        memory: "8Gi"
+      requests:
+        memory: "4Gi"
+        
+    command: ["python", "-c"]
+    args:
+    - |
+      import torch
+      import time
+      import sys
+      
+      print("=" * 50)
+      print("PyTorch H100 NVL テスト開始")
+      print("=" * 50)
+      
+      # 基本情報
+      print(f"PyTorch version: {torch.__version__}")
+      print(f"CUDA available: {torch.cuda.is_available()}")
+      print(f"CUDA device count: {torch.cuda.device_count()}")
+      
+      if not torch.cuda.is_available():
+          print("❌ CUDAが利用できません")
+          sys.exit(1)
+      
+      # GPU詳細情報
+      device = torch.cuda.current_device()
+      print(f"Current device: {device}")
+      print(f"Device name: {torch.cuda.get_device_name(device)}")
+      print(f"Device capability: {torch.cuda.get_device_capability(device)}")
+      
+      # メモリ情報
+      total_memory = torch.cuda.get_device_properties(device).total_memory
+      print(f"Total GPU memory: {total_memory / 1024**3:.1f} GB")
+      
+      print("\n🧪 PyTorch GPU計算テスト開始...")
+      
+      # 小規模テスト
+      print("1. 小規模行列演算テスト...")
+      x = torch.randn(1000, 1000, device='cuda')
+      y = torch.randn(1000, 1000, device='cuda')
+      start_time = time.time()
+      z = torch.matmul(x, y)
+      small_time = time.time() - start_time
+      print(f"   小規模演算完了: {small_time:.4f}秒")
+      
+      # 中規模テスト（H100の能力を活用）
+      print("2. 中規模行列演算テスト...")
+      x = torch.randn(5000, 5000, device='cuda')
+      y = torch.randn(5000, 5000, device='cuda')
+      start_time = time.time()
+      z = torch.matmul(x, y)
+      medium_time = time.time() - start_time
+      print(f"   中規模演算完了: {medium_time:.4f}秒")
+      
+      # 大規模テスト（メモリ使用量テスト）
+      print("3. 大規模行列演算テスト...")
+      try:
+          x = torch.randn(10000, 10000, device='cuda')
+          y = torch.randn(10000, 10000, device='cuda')
+          start_time = time.time()
+          z = torch.matmul(x, y)
+          large_time = time.time() - start_time
+          print(f"   大規模演算完了: {large_time:.4f}秒")
+      except RuntimeError as e:
+          print(f"   大規模演算でメモリ不足: {e}")
+      
+      # メモリ使用状況
+      allocated = torch.cuda.memory_allocated() / 1024**3
+      reserved = torch.cuda.memory_reserved() / 1024**3
+      print(f"\nGPU memory allocated: {allocated:.2f} GB")
+      print(f"GPU memory reserved: {reserved:.2f} GB")
+      
+      # Tensor Core活用テスト（BF16）
+      print("\n4. Tensor Core (BF16) テスト...")
+      if torch.cuda.get_device_capability(device)[0] >= 8:  # H100対応
+          try:
+              x = torch.randn(1024, 1024, device='cuda', dtype=torch.bfloat16)
+              y = torch.randn(1024, 1024, device='cuda', dtype=torch.bfloat16)
+              start_time = time.time()
+              z = torch.matmul(x, y)
+              bf16_time = time.time() - start_time
+              print(f"   BF16演算完了: {bf16_time:.4f}秒")
+          except Exception as e:
+              print(f"   BF16演算エラー: {e}")
+      else:
+          print("   このGPUではTensor Coreを利用できません")
+      
+      print("\n✅ PyTorch H100 NVLテスト完了")
+      print("=" * 50)
+

@@ -1,0 +1,61 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cadvisor-alerts
+  namespace: kube-system
+  labels:
+    app: cadvisor
+    component: monitoring
+spec:
+  groups:
+  - name: cadvisor.rules
+    rules:
+    # cAdvisor自体の監視
+    - alert: CAdvisorDown
+      expr: up{job="cadvisor"} == 0
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: "cAdvisor is down"
+        description: "cAdvisor has been down for more than 5 minutes on {{ $labels.instance }}"
+    
+    # 高CPU使用率のコンテナ
+    - alert: HighContainerCPU
+      expr: rate(container_cpu_usage_seconds_total{name!=""}[5m]) * 100 > 80
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High CPU usage in container"
+        description: "Container {{ $labels.name }} on {{ $labels.instance }} has been using > 80% CPU for more than 10 minutes"
+    
+    # 高メモリ使用率のコンテナ  
+    - alert: HighContainerMemory
+      expr: (container_memory_usage_bytes{name!=""} / container_spec_memory_limit_bytes{name!=""}) * 100 > 90
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: "High memory usage in container"
+        description: "Container {{ $labels.name }} on {{ $labels.instance }} is using > 90% of memory limit"
+    
+    # GPU専用ノードの監視
+    - alert: GPUNodeHighContainerCount
+      expr: count by (instance) (container_last_seen{instance=~"dlcsv[12].*",name!=""}) > 20
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High container count on GPU node"
+        description: "GPU node {{ $labels.instance }} has more than 20 containers running"
+    
+    # ディスク使用量
+    - alert: HighContainerDiskUsage
+      expr: (container_fs_usage_bytes{name!=""} / container_fs_limit_bytes{name!=""}) * 100 > 85
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High disk usage in container"
+        description: "Container {{ $labels.name }} on {{ $labels.instance }} is using > 85% disk space"

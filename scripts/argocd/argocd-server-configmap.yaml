@@ -1,0 +1,37 @@
+# argocd-server-configmap.yaml
+# ArgoCD Server設定（FQDN対応）
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-server-config
+  namespace: argocd
+data:
+  # FQDN対応設定
+  application.instanceLabelKey: argocd.argoproj.io/instance
+  
+  # ヘルスチェック設定
+  resource.customizations.health.argoproj.io_Application: |
+    hs = {}
+    hs.status = "Progressing"
+    hs.message = ""
+    if obj.status ~= nil then
+      if obj.status.health ~= nil then
+        hs.status = obj.status.health.status
+        hs.message = obj.status.health.message
+      end
+    end
+    return hs
+
+  # リポジトリサーバー設定（FQDN対応）
+  reposerver.parallelism.limit: "10"
+  
+  # UI設定
+  ui.bannermessage: "ArgoCD - Kubernetes GitOps Deployment"
+  ui.bannerposition: "bottom"
+  
+  # ログレベル設定
+  server.log.level: "info"
+  
+  # セキュリティ設定
+  server.insecure: "false"

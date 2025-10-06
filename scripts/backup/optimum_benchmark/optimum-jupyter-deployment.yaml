@@ -1,0 +1,385 @@
+# optimum-jupyter-deployment-corrected.yaml
+# 構文エラーを完全に修正
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: optimum-benchmark
+  labels:
+    name: optimum-benchmark
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: optimum-workspace-pvc
+  namespace: optimum-benchmark
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jupyter-config
+  namespace: optimum-benchmark
+data:
+  jupyter_notebook_config.py: |
+    c = get_config()
+    c.ServerApp.ip = '0.0.0.0'
+    c.ServerApp.port = 8888
+    c.ServerApp.open_browser = False
+    c.ServerApp.token = ''
+    c.ServerApp.password = ''
+    c.ServerApp.allow_root = True
+    c.ServerApp.notebook_dir = '/workspace'
+    c.ServerApp.allow_remote_access = True
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: hostpath-setup
+  namespace: optimum-benchmark
+spec:
+  selector:
+    matchLabels:
+      app: hostpath-setup
+  template:
+    metadata:
+      labels:
+        app: hostpath-setup
+    spec:
+      hostPID: true
+      hostNetwork: true
+      nodeSelector:
+        nvidia.com/gpu.count: "4"
+      tolerations:
+      - key: dedicated
+        operator: Equal
+        value: gpu-compute
+        effect: NoSchedule
+      containers:
+      - name: setup
+        image: busybox
+        command:
+        - sh
+        - -c
+        - |
+          mkdir -p /host/opt/k8s-data/optimum-datasets
+          mkdir -p /host/opt/k8s-data/optimum-models
+          chmod 777 /host/opt/k8s-data/optimum-datasets
+          chmod 777 /host/opt/k8s-data/optimum-models
+          echo "HostPath setup completed on $(hostname)"
+          while true; do sleep 3600; done
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: host-root
+          mountPath: /host
+      volumes:
+      - name: host-root
+        hostPath:
+          path: /
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: optimum-jupyter
+  namespace: optimum-benchmark
+  labels:
+    app: optimum-jupyter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: optimum-jupyter
+  template:
+    metadata:
+      labels:
+        app: optimum-jupyter
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: dlcsv1
+      
+      tolerations:
+      - key: dedicated
+        operator: Equal
+        value: gpu-compute
+        effect: NoSchedule
+      
+      containers:
+      - name: jupyter
+        image: pytorch/pytorch:2.3.0-cuda12.1-cudnn8-devel
+        workingDir: /workspace
+        command:
+        - /bin/bash
+        - -c
+        args:
+        - |
+          echo "Starting Optimum Benchmark environment setup..."
+          
+          # Install basic packages
+          apt-get update -qq && apt-get install -y -qq \
+            git curl wget vim build-essential \
+            && rm -rf /var/lib/apt/lists/*
+          
+          echo "Installing packages in dependency order..."
+          
+          # Step 1: Install HuggingFace Hub and related packages first
+          pip install --no-cache-dir \
+            huggingface-hub \
+            datasets \
+            accelerate \
+            fsspec
+          
+          # Step 2: Install Transformers
+          pip install --no-cache-dir \
+            transformers==4.41.2 \
+            tokenizers==0.19.1
+          
+          # Step 3: Install PyTorch and Optimum
+          pip install --no-cache-dir \
+            torch==2.8.0 \
+            torchvision==0.18.0 \
+            optimum==1.20.0 \
+            optimum-benchmark==0.2.1
+            
+          # Step 4: Install other libraries
+          pip install --no-cache-dir \
+            jupyterlab==4.0.2 \
+            ipywidgets==8.0.6 \
+            numpy \
+            pandas \
+            matplotlib \
+            psutil \
+            nvidia-ml-py \
+            typing_extensions \
+            safetensors
+          
+          echo "Running verification tests..."
+          
+          # Verification tests
+          echo "=== PyTorch verification ==="
+          python -c "import torch; print('PyTorch:', torch.__version__); print('CUDA:', torch.cuda.is_available())"
+          
+          echo "=== Transformers verification ==="
+          python -c "import transformers; print('Transformers:', transformers.__version__)"
+          
+          echo "=== Optimum verification ==="
+          python -c "import optimum; print('Optimum: OK')"
+          
+          echo "=== Optimum Benchmark verification ==="
+          python -c "from optimum_benchmark import Benchmark; print('Optimum Benchmark: OK')"
+          
+          echo "All packages verified successfully"
+          
+          # Prepare workspace
+          mkdir -p /workspace/notebooks
+          mkdir -p /workspace/benchmarks
+          mkdir -p /workspace/results
+          
+          # Setup Jupyter
+          mkdir -p /root/.jupyter
+          cp /config/jupyter_notebook_config.py /root/.jupyter/
+          
+          # GPU verification
+          echo "GPU environment check..."
+          nvidia-smi || echo "nvidia-smi not available"
+          python -c "
+          import torch
+          print('CUDA available:', torch.cuda.is_available())
+          if torch.cuda.is_available():
+              print('GPU:', torch.cuda.get_device_name(0))
+              print('Memory:', torch.cuda.get_device_properties(0).total_memory / 1024**3, 'GB')
+          "
+          
+          # Create verification notebook
+          cat > /workspace/notebooks/environment_check.ipynb << 'EOF'
+          {
+           "cells": [
+            {
+             "cell_type": "markdown",
+             "metadata": {},
+             "source": ["# Environment Verification"]
+            },
+            {
+             "cell_type": "code",
+             "execution_count": null,
+             "metadata": {},
+             "outputs": [],
+             "source": [
+              "import torch\n",
+              "print(f'PyTorch: {torch.__version__}')\n",
+              "print(f'CUDA available: {torch.cuda.is_available()}')\n",
+              "if torch.cuda.is_available():\n",
+              "    print(f'GPU: {torch.cuda.get_device_name(0)}')"
+             ]
+            },
+            {
+             "cell_type": "code",
+             "execution_count": null,
+             "metadata": {},
+             "outputs": [],
+             "source": [
+              "from optimum_benchmark import Benchmark, BenchmarkConfig, InferenceConfig, PyTorchConfig\n",
+              "print('Optimum Benchmark imported successfully')"
+             ]
+            },
+            {
+             "cell_type": "code",
+             "execution_count": null,
+             "metadata": {},
+             "outputs": [],
+             "source": [
+              "config = BenchmarkConfig(\n",
+              "    name='simple-test',\n",
+              "    scenario=InferenceConfig(\n",
+              "        memory=True,\n",
+              "        latency=True,\n",
+              "        input_shapes={'batch_size': [1], 'sequence_length': [128]}\n",
+              "    ),\n",
+              "    backend=PyTorchConfig(\n",
+              "        model='distilbert-base-uncased-finetuned-sst-2-english',\n",
+              "        device='cuda' if torch.cuda.is_available() else 'cpu',\n",
+              "        torch_dtype='float16' if torch.cuda.is_available() else 'float32'\n",
+              "    )\n",
+              ")\n",
+              "\n",
+              "benchmark = Benchmark(config)\n",
+              "report = benchmark.run()\n",
+              "print('Simple benchmark completed successfully!')"
+             ]
+            }
+           ],
+           "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}
+           },
+           "nbformat": 4,
+           "nbformat_minor": 4
+          }
+          EOF
+          
+          # Create environment info
+          cat > /workspace/environment_info.txt << 'EOF'
+          # Optimum Benchmark H100 Environment
+          
+          ## Package Versions
+          - PyTorch: 2.8.0
+          - Transformers: 4.41.2
+          - Optimum: 1.20.0
+          - Optimum Benchmark: 0.2.1
+          
+          ## Hardware
+          - GPU: NVIDIA H100 NVL
+          - Node: dlcsv1
+          
+          ## Access
+          - Jupyter Lab: http://172.16.100.14:30888
+          - TensorBoard: http://172.16.100.14:30006
+          EOF
+          
+          echo "Starting Jupyter Lab..."
+          jupyter lab \
+            --allow-root \
+            --ip=0.0.0.0 \
+            --port=8888 \
+            --no-browser \
+            --notebook-dir=/workspace \
+            --ServerApp.token='' \
+            --ServerApp.password='' \
+            --log-level=INFO
+        
+        ports:
+        - containerPort: 8888
+          name: jupyter
+        - containerPort: 6006
+          name: tensorboard
+        
+        env:
+        - name: CUDA_VISIBLE_DEVICES
+          value: "0"
+        - name: NVIDIA_VISIBLE_DEVICES
+          value: "all"
+        - name: NVIDIA_DRIVER_CAPABILITIES
+          value: "compute,utility"
+        - name: HF_DATASETS_CACHE
+          value: "/datasets/huggingface_cache"
+        - name: HF_HOME
+          value: "/root/.cache/huggingface"
+        
+        resources:
+          requests:
+            nvidia.com/gpu: 1
+            cpu: "2"
+            memory: "8Gi"
+          limits:
+            nvidia.com/gpu: 1
+            cpu: "4"
+            memory: "16Gi"
+        
+        volumeMounts:
+        - name: workspace
+          mountPath: /workspace
+        - name: datasets
+          mountPath: /datasets
+        - name: models-cache
+          mountPath: /root/.cache/huggingface
+        - name: config
+          mountPath: /config
+        
+        livenessProbe:
+          httpGet:
+            path: /lab
+            port: 8888
+          initialDelaySeconds: 1800
+          periodSeconds: 60
+          timeoutSeconds: 30
+          failureThreshold: 3
+        
+        readinessProbe:
+          httpGet:
+            path: /lab
+            port: 8888
+          initialDelaySeconds: 1200
+          periodSeconds: 30
+          timeoutSeconds: 15
+          failureThreshold: 10
+      
+      volumes:
+      - name: workspace
+        persistentVolumeClaim:
+          claimName: optimum-workspace-pvc
+      - name: datasets
+        hostPath:
+          path: /opt/k8s-data/optimum-datasets
+          type: DirectoryOrCreate
+      - name: models-cache
+        hostPath:
+          path: /opt/k8s-data/optimum-models
+          type: DirectoryOrCreate
+      - name: config
+        configMap:
+          name: jupyter-config
+          defaultMode: 0755
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: optimum-jupyter-service
+  namespace: optimum-benchmark
+spec:
+  type: NodePort
+  selector:
+    app: optimum-jupyter
+  ports:
+  - name: jupyter
+    port: 8888
+    targetPort: 8888
+    nodePort: 30888
+  - name: tensorboard
+    port: 6006
+    targetPort: 6006
+    nodePort: 30006

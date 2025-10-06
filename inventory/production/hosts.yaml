@@ -1,0 +1,64 @@
+all:
+  hosts:
+    master:
+      ansible_host: 172.16.100.14
+      ip: 172.16.100.14
+      access_ip: 172.16.100.14
+      ansible_user: jaist-lab
+    dlcsv1:
+      ansible_host: 172.16.100.31
+      ip: 172.16.100.31
+      access_ip: 172.16.100.31
+      ansible_user: jaist-lab
+    dlcsv2:
+      ansible_host: 172.16.100.32
+      ip: 172.16.100.32
+      access_ip: 172.16.100.32
+      ansible_user: jaist-lab
+    node101:
+      ansible_host: 172.16.100.101
+      ip: 172.16.100.101
+      access_ip: 172.16.100.101
+      ansible_user: jaist-lab
+    node102:
+      ansible_host: 172.16.100.102
+      ip: 172.16.100.102
+      access_ip: 172.16.100.102
+      ansible_user: jaist-lab
+    node103:
+      ansible_host: 172.16.100.103
+      ip: 172.16.100.103
+      access_ip: 172.16.100.103
+      ansible_user: jaist-lab
+    node104:
+      ansible_host: 172.16.100.104
+      ip: 172.16.100.104
+      access_ip: 172.16.100.104
+      ansible_user: jaist-lab
+    node105:
+      ansible_host: 172.16.100.105
+      ip: 172.16.100.105
+      access_ip: 172.16.100.105
+      ansible_user: jaist-lab
+  children:
+    kube_control_plane:
+      hosts:
+        master:
+    kube_node:
+      hosts:
+        dlcsv1:
+        dlcsv2:
+        node101:
+        node102:
+        node103:
+        node104:
+        node105:
+    etcd:
+      hosts:
+        master:
+    k8s_cluster:
+      children:
+        kube_control_plane:
+        kube_node:
+    calico_rr:
+      hosts: {}

@@ -1,0 +1,19 @@
+# prometheus-additional-config.yaml
+# Prometheus追加設定（必要に応じて）
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-additional-config
+  namespace: monitoring
+data:
+  additional-scrape-configs.yaml: |
+    # 追加のスクレイプ設定（必要に応じて）
+    - job_name: 'dcgm-direct'
+      static_configs:
+      - targets:
+        - '172.16.100.31:9400'  # dlcsv1 DCGM
+        - '172.16.100.32:9400'  # dlcsv2 DCGM
+      scrape_interval: 15s
+      metrics_path: /metrics
+      scheme: http

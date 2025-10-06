@@ -1,0 +1,236 @@
+(venv) jaist-lab@master:~/k8s/benchmark$ ./large_model_test.sh
+🚀 大規模モデルテスト開始
+=======================
+
+=== Hugging Face Transformersテスト実行 ===
+pod/huggingface-llm-test created
+Hugging Faceテスト実行中（最大10分）...
+^C⚠️ Hugging FaceテストPod起動タイムアウト
+Name:             huggingface-llm-test
+Namespace:        default
+Priority:         0
+Service Account:  default
+Node:             dlcsv1/172.16.100.31
+Start Time:       Fri, 01 Aug 2025 16:12:49 +0900
+Labels:           test-type=huggingface
+Annotations:      cni.projectcalico.org/containerID: 35eb190e173c4b6efd2660b1489a7ac73afe760434265d1d75256a529c39cc23
+                  cni.projectcalico.org/podIP:
+                  cni.projectcalico.org/podIPs:
+Status:           Failed
+IP:               10.233.99.23
+IPs:
+  IP:  10.233.99.23
+Containers:
+  huggingface:
+    Container ID:  containerd://d057627ce58dcd2932307bd03c3bec702dea5416354fbb57a2a240b4ea1b4cbe
+    Image:         huggingface/transformers-pytorch-gpu:4.21.0
+    Image ID:      docker.io/huggingface/transformers-pytorch-gpu@sha256:52e34fc1f5d7f7143dfabb6ab09078b00f2048ed297313d89d66884c8e11fc33
+    Port:          <none>
+    Host Port:     <none>
+    Command:
+      python
+      -c
+    Args:
+      import torch
+      from transformers import AutoTokenizer, AutoModelForCausalLM
+      import time
+      import gc
+
+      print("=" * 50)
+      print("Hugging Face Transformers H100テスト開始")
+      print("=" * 50)
+
+      # GPU情報確認
+      device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+      print(f"使用デバイス: {device}")
+      if torch.cuda.is_available():
+          print(f"GPU名: {torch.cuda.get_device_name()}")
+          print(f"GPU総メモリ: {torch.cuda.get_device_properties(0).total_memory / 1024**3:.1f} GB")
+
+      def test_model(model_name, max_length=50):
+          print(f"\n🧪 {model_name} テスト開始...")
+          try:
+              start_time = time.time()
+
+              # トークナイザーとモデルのロード
+              print("  モデルロード中...")
+              tokenizer = AutoTokenizer.from_pretrained(model_name)
+              if tokenizer.pad_token is None:
+                  tokenizer.pad_token = tokenizer.eos_token
+
+              model = AutoModelForCausalLM.from_pretrained(
+                  model_name,
+                  torch_dtype=torch.bfloat16,  # H100のBF16活用
+                  device_map="auto"
+              )
+
+              load_time = time.time() - start_time
+              print(f"  モデルロード時間: {load_time:.2f}秒")
+
+              # メモリ使用量確認
+              allocated = torch.cuda.memory_allocated() / 1024**3
+              print(f"  GPU メモリ使用量: {allocated:.2f} GB")
+
+              # 推論テスト
+              print("  推論テスト実行中...")
+              inputs = tokenizer("Hello, my name is", return_tensors="pt").to(device)
+
+              start_time = time.time()
+              with torch.no_grad():
+                  outputs = model.generate(
+                      inputs.input_ids,
+                      max_length=max_length,
+                      num_return_sequences=1,
+                      temperature=0.7,
+                      do_sample=True,
+                      pad_token_id=tokenizer.eos_token_id
+                  )
+              inference_time = time.time() - start_time
+
+              # 結果デコード
+              generated_text = tokenizer.decode(outputs[0], skip_special_tokens=True)
+              print(f"  推論時間: {inference_time:.2f}秒")
+              print(f"  生成テキスト: {generated_text}")
+
+              # メモリクリーンアップ
+              del model, tokenizer, inputs, outputs
+              torch.cuda.empty_cache()
+              gc.collect()
+
+              return True
+
+          except Exception as e:
+              print(f"  ❌ {model_name} テストエラー: {e}")
+              return False
+
+      # 小規模モデルテスト
+      print("\n=== 小規模モデルテスト ===")
+      gpt2_success = test_model("gpt2")
+
+      # 中規模モデルテスト
+      print("\n=== 中規模モデルテスト ===")
+      gpt2_medium_success = test_model("gpt2-medium")
+
+      # 大規模モデルテスト（可能であれば）
+      print("\n=== 大規模モデルテスト ===")
+      try:
+          # メモリに余裕がある場合のみ実行
+          available_memory = (torch.cuda.get_device_properties(0).total_memory - torch.cuda.memory_allocated()) / 1024**3
+          print(f"利用可能メモリ: {available_memory:.1f} GB")
+
+          if available_memory > 10:  # 10GB以上の場合
+              gpt2_large_success = test_model("gpt2-large")
+          else:
+              print("メモリ不足のため大規模モデルテストをスキップ")
+              gpt2_large_success = True  # スキップとして成功扱い
+      except Exception as e:
+          print(f"大規模モデルテストエラー: {e}")
+          gpt2_large_success = False
+
+      # 結果サマリー
+      print("\n" + "=" * 50)
+      print("Hugging Face Transformersテスト結果")
+      print("=" * 50)
+      print(f"GPT-2 (small): {'✅ 成功' if gpt2_success else '❌ 失敗'}")
+      print(f"GPT-2 (medium): {'✅ 成功' if gpt2_medium_success else '❌ 失敗'}")
+      print(f"GPT-2 (large): {'✅ 成功' if gpt2_large_success else '❌ 失敗'}")
+
+      if gpt2_success and gpt2_medium_success and gpt2_large_success:
+          print("\n🎉 Hugging Face Transformersテスト全て成功！")
+      else:
+          print("\n⚠️ 一部のテストに失敗しました")
+
+    State:          Terminated
+      Reason:       StartError
+      Message:      failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "python": executable file not found in $PATH
+      Exit Code:    128
+      Started:      Thu, 01 Jan 1970 09:00:00 +0900
+      Finished:     Fri, 01 Aug 2025 16:12:51 +0900
+    Ready:          False
+    Restart Count:  0
+    Limits:
+      memory:          32Gi
+      nvidia.com/gpu:  1
+    Requests:
+      memory:          16Gi
+      nvidia.com/gpu:  1
+    Environment:       <none>
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-c57ph (ro)
+Conditions:
+  Type                        Status
+  PodReadyToStartContainers   False
+  Initialized                 True
+  Ready                       False
+  ContainersReady             False
+  PodScheduled                True
+Volumes:
+  kube-api-access-c57ph:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+    ConfigMapName:           kube-root-ca.crt
+    ConfigMapOptional:       <nil>
+    DownwardAPI:             true
+QoS Class:                   Burstable
+Node-Selectors:              kubernetes.io/hostname=dlcsv1
+Tolerations:                 dedicated=gpu-compute:NoSchedule
+                             node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                             node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+                             nvidia.com/gpu:NoSchedule op=Exists
+Events:
+  Type     Reason     Age   From               Message
+  ----     ------     ----  ----               -------
+  Normal   Scheduled  2m7s  default-scheduler  Successfully assigned default/huggingface-llm-test to dlcsv1
+  Normal   Pulled     2m6s  kubelet            Container image "huggingface/transformers-pytorch-gpu:4.21.0" already present on machine
+  Normal   Created    2m6s  kubelet            Created container: huggingface
+  Warning  Failed     2m5s  kubelet            Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "python": executable file not found in $PATH
+^C⚠️ Hugging Faceテスト実行タイムアウト
+
+=== Hugging Faceテスト結果 ===
+pod "huggingface-llm-test" deleted
+
+=== マルチGPUテスト実行 ===
+pod/multi-gpu-workload-test created
+マルチGPUテスト実行中...
+pod/multi-gpu-workload-test condition met
+^C⚠️ マルチGPUテスト実行タイムアウト
+
+=== マルチGPUテスト結果 ===
+==================================================
+マルチGPU H100テスト開始
+==================================================
+CUDA利用可能: True
+利用可能GPU数: 2
+
+🧪 マルチGPU並列処理テスト...
+GPU 0: NVIDIA H100 NVL
+  総メモリ: 93.1 GB
+GPU 1: NVIDIA H100 NVL
+  総メモリ: 93.1 GB
+
+1. DataParallel テスト...
+  バッチサイズ: 1024
+  使用GPU数: 2
+  フォワードパス時間: 0.8125秒
+  出力形状: torch.Size([1024, 1])
+  GPU 0 メモリ使用量: 0.05 GB
+  GPU 1 メモリ使用量: 0.03 GB
+  ✅ DataParallelテスト成功
+
+2. 並列行列演算テスト...
+  並列計算時間: 0.0169秒
+  結果数: 2
+  ✅ 並列計算テスト成功
+
+==================================================
+🎉 マルチGPU H100テスト完了
+==================================================
+pod "multi-gpu-workload-test" deleted
+
+📊 大規模モデルテスト結果
+========================
+Hugging Face Transformersテスト: ❌ 失敗
+マルチGPUテスト: ✅ 成功
+
+⚠️ 一部のテストに失敗しました。ログを確認してください。
+(venv) jaist-lab@master:~/k8s/benchmark$

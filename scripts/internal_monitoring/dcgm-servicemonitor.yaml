@@ -1,0 +1,32 @@
+# dcgm-servicemonitor.yaml
+# DCGM Exporter ServiceMonitor設定（正しいサービス名対応）
+
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: nvidia-dcgm-exporter
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: kube-prometheus-stack
+    app.kubernetes.io/part-of: kube-prometheus-stack
+    app.kubernetes.io/instance: prometheus-cluster  # ← 追加
+    release: prometheus-cluster                      # ← 重要
+  spec:
+  selector:
+    matchLabels:
+      app: nvidia-dcgm-exporter
+  namespaceSelector:
+    matchNames:
+    - gpu-operator
+  endpoints:
+  - port: gpu-metrics
+    interval: 15s
+    path: /metrics
+    scheme: http
+    tlsConfig:
+      insecureSkipVerify: true
+    # 🔧 追加: メトリクスフィルタリング（必要に応じて）
+    metricRelabelings:
+    - sourceLabels: [__name__]
+      regex: 'DCGM_.*'
+      action: keep

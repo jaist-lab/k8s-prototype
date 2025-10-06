@@ -1,0 +1,158 @@
+# argocd-grafana-dashboard.json
+# ArgoCD専用Grafanaダッシュボード
+
+{
+  "dashboard": {
+    "id": null,
+    "title": "ArgoCD GitOps Monitoring",
+    "tags": ["argocd", "gitops", "kubernetes"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "id": 1,
+        "title": "ArgoCD Applications Status",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "argocd_app_info",
+            "legendFormat": "{{name}} - {{sync_status}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "red", "value": null},
+                {"color": "yellow", "value": 0.5},
+                {"color": "green", "value": 1}
+              ]
+            },
+            "mappings": [
+              {
+                "options": {
+                  "Synced": {"color": "green", "text": "Synced"},
+                  "OutOfSync": {"color": "red", "text": "Out of Sync"},
+                  "Unknown": {"color": "yellow", "text": "Unknown"}
+                },
+                "type": "value"
+              }
+            ]
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+      },
+      {
+        "id": 2,
+        "title": "ArgoCD Sync Operations",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "rate(argocd_app_sync_total[5m])",
+            "legendFormat": "Sync Rate"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "unit": "ops"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+      },
+      {
+        "id": 3,
+        "title": "ArgoCD API Request Duration",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, rate(argocd_server_api_request_duration_seconds_bucket[5m]))",
+            "legendFormat": "95th percentile"
+          },
+          {
+            "expr": "histogram_quantile(0.50, rate(argocd_server_api_request_duration_seconds_bucket[5m]))",
+            "legendFormat": "50th percentile"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "unit": "s"
+          }
+        },
+        "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8}
+      },
+      {
+        "id": 4,
+        "title": "ArgoCD Repository Health",
+        "type": "table",
+        "targets": [
+          {
+            "expr": "argocd_cluster_api_resource_objects",
+            "legendFormat": "",
+            "format": "table"
+          }
+        ],
+        "transformations": [
+          {
+            "id": "organize",
+            "options": {
+              "excludeByName": {},
+              "indexByName": {},
+              "renameByName": {
+                "server": "Cluster",
+                "health_status": "Health Status"
+              }
+            }
+          }
+        ],
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}
+      },
+      {
+        "id": 5,
+        "title": "ArgoCD Component Status",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "up{job=\"argocd-metrics\"}",
+            "legendFormat": "{{instance}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "red", "value": null},
+                {"color": "green", "value": 1}
+              ]
+            },
+            "mappings": [
+              {
+                "options": {
+                  "0": {"color": "red", "text": "Down"},
+                  "1": {"color": "green", "text": "Up"}
+                },
+                "type": "value"
+              }
+            ]
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}
+      }
+    ],
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "refresh": "30s"
+  }
+}

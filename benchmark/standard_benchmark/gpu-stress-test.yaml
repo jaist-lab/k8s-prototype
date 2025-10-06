@@ -1,0 +1,160 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpu-stress-test
+  namespace: default
+  labels:
+    test-type: stress-test
+spec:
+  replicas: 4  # 各GPUに1つずつ配置
+  selector:
+    matchLabels:
+      app: gpu-stress-test
+  template:
+    metadata:
+      labels:
+        app: gpu-stress-test
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: dlcsv1 
+        
+      tolerations:
+      - key: dedicated
+        operator: Equal
+        value: gpu-compute
+        effect: NoSchedule
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+        
+      # Pod間のGPU分散配置
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app: gpu-stress-test
+        
+      containers:
+      - name: gpu-stress
+        image: pytorch/pytorch:2.1.0-cuda12.1-cudnn8-runtime
+        
+        resources:
+          limits:
+            nvidia.com/gpu: 1
+            memory: "16Gi"
+          requests:
+            memory: "8Gi"
+            
+        env:
+        - name: NVIDIA_VISIBLE_DEVICES
+          value: "all"
+        - name: STRESS_DURATION
+          value: "300"  # 5分間
+          
+        command: ["python", "-c"]
+        args:
+        - |
+          import torch
+          import time
+          import threading
+          import os
+          from datetime import datetime
+          
+          print("=" * 60)
+          print(f"GPU負荷テスト開始 - {datetime.now()}")
+          print("=" * 60)
+          
+          # GPU情報
+          device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+          print(f"デバイス: {device}")
+          print(f"GPU名: {torch.cuda.get_device_name()}")
+          print(f"GPU総メモリ: {torch.cuda.get_device_properties(0).total_memory / 1024**3:.1f} GB")
+          
+          # ストレステスト設定
+          stress_duration = int(os.getenv('STRESS_DURATION', '300'))
+          print(f"ストレステスト時間: {stress_duration}秒")
+          
+          # 統計情報
+          stats = {
+              'iterations': 0,
+              'total_time': 0,
+              'max_memory': 0,
+              'temperatures': []
+          }
+          
+          def stress_worker():
+              """GPU負荷生成ワーカー"""
+              iteration = 0
+              start_time = time.time()
+              
+              while time.time() - start_time < stress_duration:
+                  iteration += 1
+                  
+                  try:
+                      # 大規模行列演算（メモリとコンピュート負荷）
+                      size = 8000
+                      a = torch.randn(size, size, device=device, dtype=torch.float32)
+                      b = torch.randn(size, size, device=device, dtype=torch.float32)
+                      
+                      # 複数の演算を連続実行
+                      c = torch.matmul(a, b)
+                      d = torch.matmul(c, a)
+                      e = torch.relu(d)
+                      f = torch.sigmoid(e)
+                      
+                      # BF16演算（Tensor Core活用）
+                      a_bf16 = a.to(torch.bfloat16)
+                      b_bf16 = b.to(torch.bfloat16)
+                      c_bf16 = torch.matmul(a_bf16, b_bf16)
+                      
+                      # 統計更新
+                      stats['iterations'] = iteration
+                      current_memory = torch.cuda.memory_allocated() / 1024**3
+                      stats['max_memory'] = max(stats['max_memory'], current_memory)
+                      
+                      # 10秒毎に進捗表示
+                      if iteration % 10 == 0:
+                          elapsed = time.time() - start_time
+                          print(f"  Iteration {iteration}, 経過時間: {elapsed:.1f}s, GPU Memory: {current_memory:.2f}GB")
+                      
+                      # メモリクリーンアップ
+                      del a, b, c, d, e, f, a_bf16, b_bf16, c_bf16
+                      
+                  except RuntimeError as e:
+                      print(f"  警告: GPU演算エラー (iteration {iteration}): {e}")
+                      torch.cuda.empty_cache()
+                      time.sleep(1)
+                  except Exception as e:
+                      print(f"  エラー: 予期しないエラー (iteration {iteration}): {e}")
+                      break
+              
+              stats['total_time'] = time.time() - start_time
+              return stats
+          
+          # ストレステスト実行
+          print(f"\n🔥 GPU負荷テスト実行開始...")
+          print(f"Target: 高強度計算負荷を {stress_duration} 秒間継続")
+          
+          final_stats = stress_worker()
+          
+          # 最終統計
+          print("\n" + "=" * 60)
+          print("GPU負荷テスト結果")
+          print("=" * 60)
+          print(f"総実行時間: {final_stats['total_time']:.1f}秒")
+          print(f"総反復回数: {final_stats['iterations']}")
+          print(f"平均反復速度: {final_stats['iterations']/final_stats['total_time']:.2f} iterations/sec")
+          print(f"最大GPU Memory使用量: {final_stats['max_memory']:.2f} GB")
+          
+          # GPU状態確認
+          try:
+              print(f"\n最終GPU状態:")
+              print(f"  割り当て済みメモリ: {torch.cuda.memory_allocated() / 1024**3:.2f} GB")
+              print(f"  予約済みメモリ: {torch.cuda.memory_reserved() / 1024**3:.2f} GB")
+          except:
+              print("  GPU状態取得エラー")
+          
+          print(f"\n🎉 GPU負荷テスト完了 - {datetime.now()}")
+          print("=" * 60)

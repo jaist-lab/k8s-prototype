@@ -1,0 +1,67 @@
+project: default
+source:
+  repoURL: https://kubernetes-sigs.github.io/headlamp/
+  targetRevision: '*'
+  chart: headlamp
+destination:
+  server: https://kubernetes.default.svc
+  namespace: kube-system
+syncPolicy:
+  automated:
+    prune: true
+    selfHeal: true
+  syncOptions:
+    - CreateNamespace=true
+
+---
+
+project: default
+source:
+  repoURL: ssh://git@172.16.100.13:2222/jaist-lab/argocd-manifests.git
+  path: gpu-jupyter-argocd/ml-experiments
+  targetRevision: HEAD
+destination:
+  server: https://kubernetes.default.svc
+  namespace: ml-experiments
+syncPolicy:
+  syncOptions:
+    - CreateNamespace=true
+    - PruneLast=true
+
+---
+
+project: default
+source:
+  repoURL: https://sustainable-computing-io.github.io/kepler-helm-chart
+  targetRevision: '*'
+  helm:
+    values: |-
+      serviceMonitor:
+        enabled: true
+        labels:
+          release: prometheus-cluster   # Prometheus連携用Label
+          namespace: monitoring         # Prometheus用namespace
+
+      # モニター設定を追加
+      monitor:
+        interval: 5s
+        staleness: 1000ms
+        maxTerminated: 500
+        minTerminatedEnergyThreshold: 10
+
+      tolerations:
+        - key: dedicated
+          value: gpu-compute
+          effect: NoSchedule
+          operator: Equal
+        - key: node-role.kubernetes.io/control-plane
+          effect: NoSchedule
+          operator: Exists
+  chart: kepler
+destination:
+  server: https://kubernetes.default.svc
+  namespace: kepler
+syncPolicy:
+  syncOptions:
+    - PruneLast=true
+    - CreateNamespace=true

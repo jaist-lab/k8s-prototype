@@ -1,0 +1,10 @@
+# monitoring-namespace.yaml
+# monitoring ネームスペース設定
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    purpose: monitoring
+    name: monitoring

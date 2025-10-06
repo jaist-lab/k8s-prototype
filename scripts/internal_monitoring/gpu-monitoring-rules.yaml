@@ -1,0 +1,84 @@
+# gpu-monitoring-rules.yaml
+# GPU専用監視ルール（修正版）
+
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  labels:
+    app.kubernetes.io/name: kube-prometheus-stack
+    app.kubernetes.io/part-of: kube-prometheus-stack
+  name: gpu-monitoring-rules
+  namespace: monitoring
+spec:
+  groups:
+  - name: gpu.rules
+    interval: 30s
+    rules:
+    # GPU使用率アラート
+    - alert: GPUHighUtilization
+      expr: DCGM_FI_DEV_GPU_UTIL > 95
+      for: 5m
+      labels:
+        severity: warning
+        component: gpu
+      annotations:
+        summary: "GPU使用率が高い状態です"
+        description: "GPU {{ $labels.gpu }} の使用率が {{ $value }}% で5分間継続しています"
+    
+    # GPU温度アラート
+    - alert: GPUHighTemperature
+      expr: DCGM_FI_DEV_GPU_TEMP > 85
+      for: 2m
+      labels:
+        severity: critical
+        component: gpu
+      annotations:
+        summary: "GPU温度が危険レベルです"
+        description: "GPU {{ $labels.gpu }} の温度が {{ $value }}°C に達しています"
+    
+    # GPUメモリ使用率アラート
+    - alert: GPUHighMemoryUsage
+      expr: (DCGM_FI_DEV_FB_USED / DCGM_FI_DEV_FB_TOTAL) * 100 > 90
+      for: 3m
+      labels:
+        severity: warning
+        component: gpu
+      annotations:
+        summary: "GPUメモリ使用率が高い状態です"
+        description: "GPU {{ $labels.gpu }} のメモリ使用率が {{ $value }}% で3分間継続しています"
+    
+    # GPU電力消費アラート
+    - alert: GPUHighPowerUsage
+      expr: DCGM_FI_DEV_POWER_USAGE > 600
+      for: 5m
+      labels:
+        severity: warning
+        component: gpu
+      annotations:
+        summary: "GPU電力消費が高い状態です"
+        description: "GPU {{ $labels.gpu }} の電力消費が {{ $value }}W で5分間継続しています"
+
+  - name: node.rules
+    interval: 30s
+    rules:
+    # ノードCPU使用率アラート
+    - alert: NodeHighCPUUsage
+      expr: (100 - (avg by (instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)) > 90
+      for: 5m
+      labels:
+        severity: warning
+        component: node
+      annotations:
+        summary: "ノードCPU使用率が高い状態です"
+        description: "ノード {{ $labels.instance }} のCPU使用率が {{ $value }}% で5分間継続しています"
+    
+    # ノードメモリ使用率アラート
+    - alert: NodeHighMemoryUsage
+      expr: ((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes) * 100 > 90
+      for: 5m
+      labels:
+        severity: warning
+        component: node
+      annotations:
+        summary: "ノードメモリ使用率が高い状態です" 
+        description: "ノード {{ $labels.instance }} のメモリ使用率が {{ $value }}% で5分間継続しています"

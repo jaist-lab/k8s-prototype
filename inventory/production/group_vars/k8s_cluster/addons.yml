@@ -1,0 +1,324 @@
+---
+# =============================================================================
+# Kubespray v2.28.0対応 アドオン設定ファイル
+# ファイル: k8s/inventory/mycluster/group_vars/k8s_cluster/addons.yml
+# =============================================================================
+
+# =============================================================================
+# Kubernetes Dashboard（Kubernetesダッシュボード）
+# =============================================================================
+# WebベースのKubernetes UIを提供
+# RBAC必須。アクセス詳細については docs/getting-started.md を参照
+dashboard_enabled: true
+
+# =============================================================================
+# Helm（パッケージマネージャー）
+# =============================================================================
+# Kubernetesアプリケーションのパッケージ管理とデプロイメント
+helm_enabled: true
+
+# =============================================================================
+# Container Registry（コンテナレジストリ）
+# =============================================================================
+# プライベートコンテナイメージレジストリの展開
+registry_enabled: false
+# registry_namespace: kube-system
+# registry_storage_class: ""
+# registry_disk_size: "10Gi"
+
+# =============================================================================
+# Metrics Server（メトリクスサーバー）
+# =============================================================================
+# クラスターリソース使用量メトリクスの収集
+# kubectl top nodes/pods コマンドで使用
+metrics_server_enabled: true
+# metrics_server_namespace: kube-system
+# metrics_server_container_port: 10250
+# metrics_server_kubelet_insecure_tls: true
+# metrics_server_metric_resolution: 15s
+# metrics_server_kubelet_preferred_address_types: "InternalIP,ExternalIP,Hostname"
+# metrics_server_host_network: false
+# metrics_server_replicas: 1
+
+# =============================================================================
+# Rancher Local Path Provisioner（ローカルパスプロビジョナー）
+# =============================================================================
+# ローカルストレージ用の動的ボリュームプロビジョニング
+# 開発環境や単一ノード環境に適している
+local_path_provisioner_enabled: true
+# local_path_provisioner_namespace: "local-path-storage"
+# local_path_provisioner_storage_class: "local-path"
+# local_path_provisioner_reclaim_policy: Delete
+# local_path_provisioner_claim_root: /opt/local-path-provisioner/
+# local_path_provisioner_debug: false
+# local_path_provisioner_image_repo: "{{ docker_image_repo }}/rancher/local-path-provisioner"
+# local_path_provisioner_image_tag: "v0.0.24"
+# local_path_provisioner_helper_image_repo: "busybox"
+# local_path_provisioner_helper_image_tag: "latest"
+
+# =============================================================================
+# Local Volume Provisioner（ローカルボリュームプロビジョナー）
+# =============================================================================
+# ローカルボリューム（専用ディスク）用のプロビジョニング
+# 高パフォーマンスが必要なワークロード向け
+local_volume_provisioner_enabled: false
+# local_volume_provisioner_namespace: kube-system
+# local_volume_provisioner_nodelabels:
+#   - kubernetes.io/hostname
+#   - topology.kubernetes.io/region
+#   - topology.kubernetes.io/zone
+# local_volume_provisioner_storage_classes:
+#   local-storage:
+#     host_dir: /mnt/disks
+#     mount_dir: /mnt/disks
+#     volume_mode: Filesystem
+#     fs_type: ext4
+#   fast-disks:
+#     host_dir: /mnt/fast-disks
+#     mount_dir: /mnt/fast-disks
+#     block_cleaner_command:
+#       - "/scripts/shred.sh"
+#       - "2"
+#     volume_mode: Filesystem
+#     fs_type: ext4
+# local_volume_provisioner_tolerations:
+#   - effect: NoSchedule
+#     operator: Exists
+
+# =============================================================================
+# CSI Volume Snapshot Controller（CSIボリュームスナップショットコントローラー）
+# =============================================================================
+# CSIがスナップショットを管理できる場合にtrueに設定
+# 現在、cinder_csi_enabled=trueに設定すると自動的にスナップショットコントローラーが有効になります
+# csi_snapshot_controller_enabled: false
+# snapshot_controller_namespace: kube-system
+
+# =============================================================================
+# Gateway API CRDs（Gateway APIカスタムリソース定義）
+# =============================================================================
+# Kubernetes Gateway APIの実装
+gateway_api_enabled: false
+
+# =============================================================================
+# Nginx Ingress Controller（Nginxイングレスコントローラー）
+# =============================================================================
+# HTTPSロードバランサー、SSL終端、名前ベースの仮想ホスティング
+ingress_nginx_enabled: true
+# ingress_nginx_host_network: false
+# ingress_nginx_service_type: LoadBalancer
+# ingress_nginx_service_annotations:
+#   example.io/loadbalancerIPs: 1.2.3.4
+# ingress_nginx_service_nodeport_http: 30080
+# ingress_nginx_service_nodeport_https: 30081
+ingress_publish_status_address: ""
+# ingress_nginx_nodeselector:
+#   kubernetes.io/os: "linux"
+# ingress_nginx_tolerations:
+#   - key: "node-role.kubernetes.io/control-plane"
+#     operator: "Equal"
+#     value: ""
+#     effect: "NoSchedule"
+# ingress_nginx_namespace: "ingress-nginx"
+# ingress_nginx_insecure_port: 80
+# ingress_nginx_secure_port: 443
+# ingress_nginx_configmap:
+#   map-hash-bucket-size: "128"
+#   ssl-protocols: "TLSv1.2 TLSv1.3"
+# ingress_nginx_configmap_tcp_services:
+#   9000: "default/example-go:8080"
+# ingress_nginx_configmap_udp_services:
+#   53: "kube-system/coredns:53"
+# ingress_nginx_extra_args:
+#   - --default-ssl-certificate=default/foo-tls
+# ingress_nginx_termination_grace_period_seconds: 300
+# ingress_nginx_class: nginx
+# ingress_nginx_without_class: true
+# ingress_nginx_default: false
+
+# =============================================================================
+# ALB Ingress Controller（AWS ALBイングレスコントローラー）
+# =============================================================================
+# AWS Application Load Balancer統合
+ingress_alb_enabled: false
+# alb_ingress_aws_region: "us-east-1"
+# alb_ingress_restrict_scheme: "false"
+# AWS APIに送信されるすべてのアウトバウンドリクエストでログを有効化
+# ログが必要な場合はtrueに設定
+# alb_ingress_aws_debug: "false"
+
+# =============================================================================
+# Cert Manager（証明書マネージャー）
+# =============================================================================
+# Let's Encrypt等からのTLS証明書の自動取得と管理
+cert_manager_enabled: true
+# cert_manager_namespace: "cert-manager"
+# cert_manager_tolerations:
+#   - key: node-role.kubernetes.io/control-plane
+#     effect: NoSchedule
+# cert_manager_affinity:
+#  nodeAffinity:
+#    preferredDuringSchedulingIgnoredDuringExecution:
+#    - weight: 100
+#      preference:
+#        matchExpressions:
+#        - key: node-role.kubernetes.io/control-plane
+#          operator: In
+#          values:
+#          - ""
+# cert_manager_nodeselector:
+#   kubernetes.io/os: "linux"
+
+# 内部CA証明書の信頼設定
+# cert_manager_trusted_internal_ca: |
+#   -----BEGIN CERTIFICATE-----
+#   [ここにCA証明書を記載]
+#   -----END CERTIFICATE-----
+# cert_manager_leader_election_namespace: kube-system
+
+# DNS設定
+# cert_manager_dns_policy: "ClusterFirst"
+# cert_manager_dns_config:
+#   nameservers:
+#     - "1.1.1.1"
+#     - "8.8.8.8"
+
+# 追加のコントローラー引数
+# cert_manager_controller_extra_args:
+#   - "--dns01-recursive-nameservers-only=true"
+#   - "--dns01-recursive-nameservers=1.1.1.1:53,8.8.8.8:53"
+
+# =============================================================================
+# MetalLB（ベアメタルロードバランサー）
+# =============================================================================
+# オンプレミス環境でのLoadBalancerサービスタイプの実装
+metallb_enabled: false
+metallb_speaker_enabled: "{{ metallb_enabled }}"
+metallb_namespace: "metallb-system"
+# metallb_protocol: "layer2"
+# metallb_port: "7472"
+# metallb_memberlist_port: "7946"
+
+# MetalLB設定例
+# metallb_config:
+#   speaker:
+#     nodeselector:
+#       kubernetes.io/os: "linux"
+#     tolerations:
+#       - key: "node-role.kubernetes.io/control-plane"
+#         operator: "Equal"
+#         value: ""
+#         effect: "NoSchedule"
+#   controller:
+#     nodeselector:
+#       kubernetes.io/os: "linux"
+#     tolerations:
+#       - key: "node-role.kubernetes.io/control-plane"
+#         operator: "Equal"
+#         value: ""
+#         effect: "NoSchedule"
+#   address_pools:
+#     primary:
+#       ip_range:
+#         - 10.5.0.0/16
+#       auto_assign: true
+#     pool1:
+#       ip_range:
+#         - 10.6.0.0/16
+#       auto_assign: true
+#     pool2:
+#       ip_range:
+#         - 10.10.0.0/16
+#       auto_assign: true
+#   layer2:
+#     - primary
+#   layer3:
+#     defaults:
+#       peer_port: 179
+#       hold_time: 120s
+#     communities:
+#       vpn-only: "1234:1"
+#       NO_ADVERTISE: "65535:65282"
+#     metallb_peers:
+#         peer1:
+#           peer_address: 10.6.0.1
+#           peer_asn: 64512
+#           my_asn: 4200000000
+#           communities:
+#             - vpn-only
+#           address_pool:
+#             - pool1
+#         peer2:
+#           peer_address: 10.10.0.1
+#           peer_asn: 64513
+#           my_asn: 4200000000
+#           communities:
+#             - NO_ADVERTISE
+#           address_pool:
+#             - pool2
+
+# =============================================================================
+# ArgoCD（GitOpsツール）
+# =============================================================================
+# 宣言的GitOpsによる継続的デリバリー
+argocd_enabled: false
+# argocd_namespace: argocd
+
+# デフォルトパスワード情報:
+# 初期パスワードは自動生成され、上記で定義されたargodcdネームスペースの
+# `argocd-initial-admin-secret`に保存されます。
+# argocd CLIを使用して、以下のコマンドで現在のkubectlコンテキストから
+# 生成されたパスワードを自動的に取得できます：
+# argocd admin initial-password -n argocd
+
+# 管理者パスワードを設定する場合は以下の変数を使用
+# argocd_admin_password: "password"
+
+# =============================================================================
+# Kube VIP（Kubernetes仮想IP）
+# =============================================================================
+# Kubernetesクラスター向けの仮想IPとロードバランサー
+kube_vip_enabled: false
+# kube_vip_arp_enabled: true
+# kube_vip_controlplane_enabled: true
+# kube_vip_address: 192.168.56.120
+# loadbalancer_apiserver:
+#   address: "{{ kube_vip_address }}"
+#   port: 6443
+# kube_vip_interface: eth0
+# kube_vip_services_enabled: false
+# kube_vip_dns_mode: first
+# kube_vip_cp_detect: false
+# kube_vip_leasename: plndr-cp-lock
+# kube_vip_enable_node_labeling: false
+# kube_vip_lb_fwdmethod: local
+
+# =============================================================================
+# Node Feature Discovery（ノード機能発見）
+# =============================================================================
+# ハードウェア機能とシステム設定を検出してラベルとして公開
+node_feature_discovery_enabled: false
+# node_feature_discovery_gc_sa_name: node-feature-discovery
+# node_feature_discovery_gc_sa_create: false
+# node_feature_discovery_worker_sa_name: node-feature-discovery
+# node_feature_discovery_worker_sa_create: false
+# node_feature_discovery_master_config:
+#   extraLabelNs: ["nvidia.com"]
+
+# =============================================================================
+# 本環境用の推奨設定メモ
+# =============================================================================
+# 
+# 有効化されたアドオン:
+# ✅ dashboard_enabled: true          - Web UI管理
+# ✅ helm_enabled: true               - パッケージ管理
+# ✅ metrics_server_enabled: true     - リソース監視
+# ✅ local_path_provisioner_enabled: true - ローカルストレージ
+# ✅ cert_manager_enabled: true       - SSL証明書管理
+# ✅ ingress_nginx_enabled: true      - 外部アクセス
+#
+# 今後検討可能なアドオン:
+# 🔍 metallb_enabled: false          - LoadBalancer（本格運用時）
+# 🔍 argocd_enabled: false           - GitOps（CI/CD導入時）
+# 🔍 kube_vip_enabled: false         - 高可用性（HA構成時）
+#
+# =============================================================================

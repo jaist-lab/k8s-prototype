@@ -1,0 +1,94 @@
+# gpu-safe-application-template.yaml
+# GPU環境保護対応ApplicationTemplate
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: REPLACE_APP_NAME
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: REPLACE_REPO_URL
+    targetRevision: HEAD
+    path: REPLACE_PATH
+    # Helm用設定（Helmの場合）
+    helm:
+      valueFiles:
+      - values.yaml
+      - values-gpu-safe.yaml  # GPU保護設定
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: REPLACE_NAMESPACE
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - RespectIgnoreDifferences=true
+  # 🔧 重要: GPU環境保護の差分無視設定
+  ignoreDifferences:
+  - group: apps
+    kind: Deployment
+    jsonPointers:
+    - /spec/template/spec/nodeSelector
+    - /spec/template/spec/affinity
+    - /spec/template/spec/tolerations
+  - group: apps
+    kind: DaemonSet
+    jsonPointers:
+    - /spec/template/spec/nodeSelector
+    - /spec/template/spec/affinity
+    - /spec/template/spec/tolerations
+  - group: apps
+    kind: StatefulSet
+    jsonPointers:
+    - /spec/template/spec/nodeSelector
+    - /spec/template/spec/affinity
+    - /spec/template/spec/tolerations
+
+---
+# GPU保護用Helm Values例
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gpu-safe-values
+  namespace: argocd
+data:
+  values-gpu-safe.yaml: |
+    # GPU環境保護設定（すべてのワークロードに適用）
+    nodeSelector:
+      kubernetes.io/hostname: node101  # 初期値、実際は affinity で制御
+    
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["node101", "node102", "node103", "node104","node105", "master"]
+        preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["node101", "node102", "node103", "node104","node105"]
+    
+    tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      effect: NoSchedule
+      operator: Exists
+    
+    # リソース制限（適切な値に調整）
+    resources:
+      limits:
+        cpu: 500m
+        memory: 512Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi

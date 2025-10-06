@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: optimum-benchmark-config
+  namespace: default
+  labels:
+    app: optimum-benchmark
+data:
+  run_benchmark.py: |
+    #!/usr/bin/env python3
+    import os
+    import torch
+    
+    def run_benchmark():
+        from optimum_benchmark import Benchmark, BenchmarkConfig, ProcessConfig, InferenceConfig, PyTorchConfig
+        from optimum_benchmark.logging_utils import setup_logging
+
+        setup_logging(level="INFO")
+
+        print("=== Optimum Benchmark Python API セットアップ ===")
+        print(f"CUDA利用可能: {torch.cuda.is_available()}")
+        print(f"GPU数: {torch.cuda.device_count()}")
+        print(f"CUDA_VISIBLE_DEVICES: {os.environ.get('CUDA_VISIBLE_DEVICES', '設定なし')}")
+
+        # ベンチマーク設定（device_idsを明示的に指定）
+        launcher_config = ProcessConfig()
+        scenario_config = InferenceConfig(
+            memory=True, 
+            latency=True,
+            input_shapes={
+                "batch_size": 1, 
+                "sequence_length": 128
+            }
+        )
+        backend_config = PyTorchConfig(
+            model="gpt2", 
+            device="cuda", 
+            device_ids="0",  # 'all' ではなく明示的に '0' を指定
+            no_weights=True
+        )
+
+        benchmark_config = BenchmarkConfig(
+            name="pytorch_gpt2_cuda_benchmark",
+            scenario=scenario_config,
+            launcher=launcher_config,
+            backend=backend_config,
+        )
+
+        print("=== ベンチマーク実行中 ===")
+        try:
+            benchmark_report = Benchmark.launch(benchmark_config)
+            
+            print("=== ベンチマーク正常完了 ===")
+            
+            # 結果保存
+            os.makedirs("/app/results", exist_ok=True)
+            benchmark_config.save_json("/app/results/benchmark_config.json")
+            benchmark_report.save_json("/app/results/benchmark_report.json")
+            
+            print("=== 結果サマリー ===")
+            print(f"ベンチマーク名: {benchmark_config.name}")
+            print("結果は /app/results/ に保存されました")
+            
+            return True
+            
+        except Exception as e:
+            print(f"ベンチマーク失敗: {e}")
+            import traceback
+            traceback.print_exc()
+            return False
+
+    if __name__ == '__main__':
+        run_benchmark()

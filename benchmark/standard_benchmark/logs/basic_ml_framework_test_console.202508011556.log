@@ -1,0 +1,377 @@
+(venv) jaist-lab@master:~/k8s/benchmark$ ./basic_ml_framework_test.sh
+�� 基本MLフレームワークテスト開始
+===============================
+
+=== PyTorch H100テスト実行 ===
+pod/pytorch-h100-test created
+PyTorchテスト実行中...
+error: timed out waiting for the condition on pods/pytorch-h100-test
+⚠️ PyTorchテストPod起動タイムアウト
+Name:             pytorch-h100-test
+Namespace:        default
+Priority:         0
+Service Account:  default
+Node:             dlcsv1/172.16.100.31
+Start Time:       Fri, 01 Aug 2025 15:34:49 +0900
+Labels:           test-type=pytorch
+Annotations:      cni.projectcalico.org/containerID: ee85391d8d7d3f4ceb9bd282988ad5268b28e17878514a72ed798a884fb15021
+                  cni.projectcalico.org/podIP: 10.233.99.19/32
+                  cni.projectcalico.org/podIPs: 10.233.99.19/32
+Status:           Pending
+IP:
+IPs:              <none>
+Containers:
+  pytorch:
+    Container ID:
+    Image:         pytorch/pytorch:2.1.0-cuda12.1-cudnn8-runtime
+    Image ID:
+    Port:          <none>
+    Host Port:     <none>
+    Command:
+      python
+      -c
+    Args:
+      import torch
+      import time
+      import sys
+
+      print("=" * 50)
+      print("PyTorch H100 NVL テスト開始")
+      print("=" * 50)
+
+      # 基本情報
+      print(f"PyTorch version: {torch.__version__}")
+      print(f"CUDA available: {torch.cuda.is_available()}")
+      print(f"CUDA device count: {torch.cuda.device_count()}")
+
+      if not torch.cuda.is_available():
+          print("❌ CUDAが利用できません")
+          sys.exit(1)
+
+      # GPU詳細情報
+      device = torch.cuda.current_device()
+      print(f"Current device: {device}")
+      print(f"Device name: {torch.cuda.get_device_name(device)}")
+      print(f"Device capability: {torch.cuda.get_device_capability(device)}")
+
+      # メモリ情報
+      total_memory = torch.cuda.get_device_properties(device).total_memory
+      print(f"Total GPU memory: {total_memory / 1024**3:.1f} GB")
+
+      print("\n🧪 PyTorch GPU計算テスト開始...")
+
+      # 小規模テスト
+      print("1. 小規模行列演算テスト...")
+      x = torch.randn(1000, 1000, device='cuda')
+      y = torch.randn(1000, 1000, device='cuda')
+      start_time = time.time()
+      z = torch.matmul(x, y)
+      small_time = time.time() - start_time
+      print(f"   小規模演算完了: {small_time:.4f}秒")
+
+      # 中規模テスト（H100の能力を活用）
+      print("2. 中規模行列演算テスト...")
+      x = torch.randn(5000, 5000, device='cuda')
+      y = torch.randn(5000, 5000, device='cuda')
+      start_time = time.time()
+      z = torch.matmul(x, y)
+      medium_time = time.time() - start_time
+      print(f"   中規模演算完了: {medium_time:.4f}秒")
+
+      # 大規模テスト（メモリ使用量テスト）
+      print("3. 大規模行列演算テスト...")
+      try:
+          x = torch.randn(10000, 10000, device='cuda')
+          y = torch.randn(10000, 10000, device='cuda')
+          start_time = time.time()
+          z = torch.matmul(x, y)
+          large_time = time.time() - start_time
+          print(f"   大規模演算完了: {large_time:.4f}秒")
+      except RuntimeError as e:
+          print(f"   大規模演算でメモリ不足: {e}")
+
+      # メモリ使用状況
+      allocated = torch.cuda.memory_allocated() / 1024**3
+      reserved = torch.cuda.memory_reserved() / 1024**3
+      print(f"\nGPU memory allocated: {allocated:.2f} GB")
+      print(f"GPU memory reserved: {reserved:.2f} GB")
+
+      # Tensor Core活用テスト（BF16）
+      print("\n4. Tensor Core (BF16) テスト...")
+      if torch.cuda.get_device_capability(device)[0] >= 8:  # H100対応
+          try:
+              x = torch.randn(1024, 1024, device='cuda', dtype=torch.bfloat16)
+              y = torch.randn(1024, 1024, device='cuda', dtype=torch.bfloat16)
+              start_time = time.time()
+              z = torch.matmul(x, y)
+              bf16_time = time.time() - start_time
+              print(f"   BF16演算完了: {bf16_time:.4f}秒")
+          except Exception as e:
+              print(f"   BF16演算エラー: {e}")
+      else:
+          print("   このGPUではTensor Coreを利用できません")
+
+      print("\n✅ PyTorch H100 NVLテスト完了")
+      print("=" * 50)
+
+    State:          Waiting
+      Reason:       ContainerCreating
+    Ready:          False
+    Restart Count:  0
+    Limits:
+      memory:          8Gi
+      nvidia.com/gpu:  1
+    Requests:
+      memory:          4Gi
+      nvidia.com/gpu:  1
+    Environment:       <none>
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-dmjbf (ro)
+Conditions:
+  Type                        Status
+  PodReadyToStartContainers   False
+  Initialized                 True
+  Ready                       False
+  ContainersReady             False
+  PodScheduled                True
+Volumes:
+  kube-api-access-dmjbf:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+    ConfigMapName:           kube-root-ca.crt
+    ConfigMapOptional:       <nil>
+    DownwardAPI:             true
+QoS Class:                   Burstable
+Node-Selectors:              kubernetes.io/hostname=dlcsv1
+Tolerations:                 dedicated=gpu-compute:NoSchedule
+                             node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                             node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+                             nvidia.com/gpu:NoSchedule op=Exists
+Events:
+  Type    Reason     Age    From               Message
+  ----    ------     ----   ----               -------
+  Normal  Scheduled  5m     default-scheduler  Successfully assigned default/pytorch-h100-test to dlcsv1
+  Normal  Pulling    4m59s  kubelet            Pulling image "pytorch/pytorch:2.1.0-cuda12.1-cudnn8-runtime"
+^C⚠️ PyTorchテスト実行タイムアウト
+
+=== PyTorchテスト結果 ===
+==================================================
+PyTorch H100 NVL テスト開始
+==================================================
+PyTorch version: 2.1.0
+CUDA available: True
+CUDA device count: 1
+Current device: 0
+Device name: NVIDIA H100 NVL
+Device capability: (9, 0)
+Total GPU memory: 93.1 GB
+
+🧪 PyTorch GPU計算テスト開始...
+1. 小規模行列演算テスト...
+   小規模演算完了: 0.0216秒
+2. 中規模行列演算テスト...
+   中規模演算完了: 0.0019秒
+3. 大規模行列演算テスト...
+   大規模演算完了: 0.0001秒
+
+GPU memory allocated: 1.15 GB
+GPU memory reserved: 1.45 GB
+
+4. Tensor Core (BF16) テスト...
+   BF16演算完了: 0.0509秒
+
+✅ PyTorch H100 NVLテスト完了
+==================================================
+pod "pytorch-h100-test" deleted
+
+=== TensorFlow H100テスト実行 ===
+pod/tensorflow-h100-test created
+TensorFlowテスト実行中...
+error: timed out waiting for the condition on pods/tensorflow-h100-test
+⚠️ TensorFlowテストPod起動タイムアウト
+Name:             tensorflow-h100-test
+Namespace:        default
+Priority:         0
+Service Account:  default
+Node:             dlcsv1/172.16.100.31
+Start Time:       Fri, 01 Aug 2025 15:47:02 +0900
+Labels:           test-type=tensorflow
+Annotations:      cni.projectcalico.org/containerID: bbb7fe37e7f312cc410bb07a79f6516ba31e2216e9a225482ce5f2f41750d4b9
+                  cni.projectcalico.org/podIP: 10.233.99.20/32
+                  cni.projectcalico.org/podIPs: 10.233.99.20/32
+Status:           Pending
+IP:
+IPs:              <none>
+Containers:
+  tensorflow:
+    Container ID:
+    Image:         tensorflow/tensorflow:2.13.0-gpu
+    Image ID:
+    Port:          <none>
+    Host Port:     <none>
+    Command:
+      python
+      -c
+    Args:
+      import tensorflow as tf
+      import time
+      import numpy as np
+
+      print("=" * 50)
+      print("TensorFlow H100 NVL テスト開始")
+      print("=" * 50)
+
+      # 基本情報
+      print(f"TensorFlow version: {tf.__version__}")
+      print(f"GPU devices: {tf.config.list_physical_devices('GPU')}")
+
+      gpus = tf.config.list_physical_devices('GPU')
+      if not gpus:
+          print("❌ GPUが検出されませんでした")
+          exit(1)
+
+      # GPU詳細情報
+      for i, gpu in enumerate(gpus):
+          details = tf.config.experimental.get_device_details(gpu)
+          print(f"GPU {i}: {details.get('device_name', 'Unknown')}")
+          print(f"Compute capability: {details.get('compute_capability', 'Unknown')}")
+
+      # GPU設定
+      try:
+          for gpu in gpus:
+              tf.config.experimental.set_memory_growth(gpu, True)
+      except RuntimeError as e:
+          print(f"GPU設定エラー: {e}")
+
+      print("\n�� TensorFlow GPU計算テスト開始...")
+
+      with tf.device('/GPU:0'):
+          # 小規模テスト
+          print("1. 小規模行列演算テスト...")
+          a = tf.random.normal([1000, 1000])
+          b = tf.random.normal([1000, 1000])
+          start_time = time.time()
+          c = tf.matmul(a, b)
+          small_time = time.time() - start_time
+          print(f"   小規模演算完了: {small_time:.4f}秒")
+
+          # 中規模テスト
+          print("2. 中規模行列演算テスト...")
+          a = tf.random.normal([5000, 5000])
+          b = tf.random.normal([5000, 5000])
+          start_time = time.time()
+          c = tf.matmul(a, b)
+          medium_time = time.time() - start_time
+          print(f"   中規模演算完了: {medium_time:.4f}秒")
+
+          # CNN演算テスト
+          print("3. CNN演算テスト...")
+          try:
+              x = tf.random.normal([32, 224, 224, 3])  # バッチサイズ32の画像
+              filters = tf.random.normal([3, 3, 3, 64])
+              start_time = time.time()
+              conv_result = tf.nn.conv2d(x, filters, strides=1, padding='SAME')
+              cnn_time = time.time() - start_time
+              print(f"   CNN演算完了: {cnn_time:.4f}秒")
+              print(f"   結果形状: {conv_result.shape}")
+          except Exception as e:
+              print(f"   CNN演算エラー: {e}")
+
+          # Mixed Precision テスト
+          print("4. Mixed Precision テスト...")
+          try:
+              policy = tf.keras.mixed_precision.Policy('mixed_bfloat16')
+              tf.keras.mixed_precision.set_global_policy(policy)
+
+              a = tf.random.normal([2048, 2048], dtype=tf.bfloat16)
+              b = tf.random.normal([2048, 2048], dtype=tf.bfloat16)
+              start_time = time.time()
+              c = tf.matmul(a, b)
+              mixed_time = time.time() - start_time
+              print(f"   Mixed Precision演算完了: {mixed_time:.4f}秒")
+          except Exception as e:
+              print(f"   Mixed Precision演算エラー: {e}")
+
+      print("\n✅ TensorFlow H100 NVLテスト完了")
+      print("=" * 50)
+
+    State:          Waiting
+      Reason:       ContainerCreating
+    Ready:          False
+    Restart Count:  0
+    Limits:
+      memory:          8Gi
+      nvidia.com/gpu:  1
+    Requests:
+      memory:          4Gi
+      nvidia.com/gpu:  1
+    Environment:       <none>
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-xzv6p (ro)
+Conditions:
+  Type                        Status
+  PodReadyToStartContainers   False
+  Initialized                 True
+  Ready                       False
+  ContainersReady             False
+  PodScheduled                True
+Volumes:
+  kube-api-access-xzv6p:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+    ConfigMapName:           kube-root-ca.crt
+    ConfigMapOptional:       <nil>
+    DownwardAPI:             true
+QoS Class:                   Burstable
+Node-Selectors:              kubernetes.io/hostname=dlcsv1
+Tolerations:                 dedicated=gpu-compute:NoSchedule
+                             node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                             node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+                             nvidia.com/gpu:NoSchedule op=Exists
+Events:
+  Type    Reason     Age    From               Message
+  ----    ------     ----   ----               -------
+  Normal  Scheduled  5m     default-scheduler  Successfully assigned default/tensorflow-h100-test to dlcsv1
+  Normal  Pulling    4m59s  kubelet            Pulling image "tensorflow/tensorflow:2.13.0-gpu"
+^C⚠️ TensorFlowテスト実行タイムアウト
+
+=== TensorFlowテスト結果 ===
+2025-08-01 06:52:57.412240: I tensorflow/core/util/port.cc:110] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2025-08-01 06:52:57.461250: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX512F AVX512_VNNI AVX512_BF16 AVX_VNNI AMX_TILE AMX_INT8 AMX_BF16 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2025-08-01 06:52:59.124249: W tensorflow/core/common_runtime/gpu/gpu_device.cc:2052] TensorFlow was not built with CUDA kernel binaries compatible with compute capability 9.0. CUDA kernels will be jit-compiled from PTX, which could take 30 minutes or longer.
+2025-08-01 06:52:59.150758: W tensorflow/core/common_runtime/gpu/gpu_device.cc:2052] TensorFlow was not built with CUDA kernel binaries compatible with compute capability 9.0. CUDA kernels will be jit-compiled from PTX, which could take 30 minutes or longer.
+2025-08-01 06:52:59.506925: I tensorflow/core/common_runtime/gpu/gpu_device.cc:1639] Created device /job:localhost/replica:0/task:0/device:GPU:0 with 92991 MB memory:  -> device: 0, name: NVIDIA H100 NVL, pci bus id: 0000:27:00.0, compute capability: 9.0
+2025-08-01 06:53:00.423633: I tensorflow/compiler/xla/stream_executor/cuda/cuda_blas.cc:606] TensorFloat-32 will be used for the matrix multiplication. This will only be logged once.
+2025-08-01 06:53:08.446231: I tensorflow/compiler/xla/stream_executor/cuda/cuda_dnn.cc:432] Loaded cuDNN version 8600
+==================================================
+TensorFlow H100 NVL テスト開始
+==================================================
+TensorFlow version: 2.13.0
+GPU devices: [PhysicalDevice(name='/physical_device:GPU:0', device_type='GPU')]
+GPU 0: NVIDIA H100 NVL
+Compute capability: (9, 0)
+
+�� TensorFlow GPU計算テスト開始...
+1. 小規模行列演算テスト...
+   小規模演算完了: 0.0404秒
+2. 中規模行列演算テスト...
+   中規模演算完了: 0.0309秒
+3. CNN演算テスト...
+   CNN演算完了: 8.3256秒
+   結果形状: (32, 224, 224, 64)
+4. Mixed Precision テスト...
+   Mixed Precision演算完了: 0.0290秒
+
+✅ TensorFlow H100 NVLテスト完了
+==================================================
+pod "tensorflow-h100-test" deleted
+
+📊 基本MLフレームワークテスト結果
+================================
+PyTorch H100テスト: ✅ 成功
+TensorFlow H100テスト: ✅ 成功
+
+🎉 基本MLフレームワークテスト全て成功！
+次のステップ: 大規模モデルテストの実行
+(venv) jaist-lab@master:~/k8s/benchmark$

@@ -1,0 +1,12 @@
+# test-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: registry-test
+  namespace: default
+spec:
+  containers:
+    - name: test
+      image: master:32500/hello-world:latest
+      command: ["/hello"]
+  restartPolicy: Never

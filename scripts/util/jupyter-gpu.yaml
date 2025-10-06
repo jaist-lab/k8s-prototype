@@ -1,0 +1,41 @@
+# 例4: Jupyter Notebook GPU開発環境
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jupyter-gpu-notebook
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jupyter-gpu
+  template:
+    metadata:
+      labels:
+        app: jupyter-gpu
+    spec:
+      containers:
+      - name: jupyter
+        image: jupyter/tensorflow-notebook:latest
+        ports:
+        - containerPort: 8888
+        env:
+        - name: JUPYTER_ENABLE_LAB
+          value: "yes"
+        - name: JUPYTER_TOKEN
+          value: "gpu-development"
+        resources:
+          limits:
+            nvidia.com/gpu: 1
+            memory: "8Gi"
+            cpu: "2"
+          requests:
+            nvidia.com/gpu: 1
+            memory: "4Gi"
+            cpu: "1"
+      # 🔑 必須: GPU専用Taint用Toleration
+      tolerations:
+      - key: dedicated
+        operator: Equal
+        value: gpu-compute
+        effect: NoSchedule

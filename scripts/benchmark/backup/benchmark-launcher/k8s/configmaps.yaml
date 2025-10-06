@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pytorch-job-config
+  namespace: ml-training
+data:
+  config.yaml: |
+    defaults:
+      - benchmark: pytorch
+      - launcher: torchrun
+      - system: multi_gpu
+    
+    launcher:
+      nproc_per_node: ${oc.env:GPUS_PER_NODE,4}
+      nnodes: ${oc.env:NNODES,2}
+    
+    benchmark:
+      model: ${oc.env:MODEL_NAME,"microsoft/DialoGPT-medium"}
+      device: cuda
+      device_ids: auto
+      batch_size: ${oc.env:BATCH_SIZE,32}
+      sequence_length: ${oc.env:SEQUENCE_LENGTH,512}
+      max_steps: ${oc.env:MAX_STEPS,1000}
+      warmup_steps: 10
+      logging_steps: 10
+      save_steps: 100
+      output_dir: /shared/results
+    
+    system:
+      gpus: ${oc.env:GPUS_PER_NODE,4}
+      memory: 32
+      distributed_backend: nccl
+
+    # GPU Taint対応設定
+    kubernetes:
+      tolerations:
+        - key: "dedicated"
+          operator: "Equal"
+          value: "gpu-compute"
+          effect: "NoSchedule"
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-nginx-config
+  namespace: ml-training
+data:
+  default.conf: |
+    server {
+        listen 80;
+        server_name localhost;
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location /api/ {
+            proxy_pass http://pytorch-job-api-service:80/api/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+
+        location /health {
+            access_log off;
+            return 200 "healthy\n";
+            add_header Content-Type text/plain;
+        }
+    }

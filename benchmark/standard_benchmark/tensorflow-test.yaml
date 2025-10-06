@@ -1,0 +1,119 @@
+# tensorflow-test.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tensorflow-h100-test
+  namespace: default
+  labels:
+    test-type: tensorflow
+spec:
+  restartPolicy: Never
+  
+  nodeSelector:
+    kubernetes.io/hostname: dlcsv1 
+    
+  tolerations:
+  - key: dedicated
+    operator: Equal
+    value: gpu-compute
+    effect: NoSchedule
+  - key: nvidia.com/gpu
+    operator: Exists
+    effect: NoSchedule
+    
+  containers:
+  - name: tensorflow
+    image: tensorflow/tensorflow:2.13.0-gpu
+    
+    resources:
+      limits:
+        nvidia.com/gpu: 1
+        memory: "8Gi"
+      requests:
+        memory: "4Gi"
+        
+    command: ["python", "-c"]
+    args:
+    - |
+      import tensorflow as tf
+      import time
+      import numpy as np
+      
+      print("=" * 50)
+      print("TensorFlow H100 NVL テスト開始")
+      print("=" * 50)
+      
+      # 基本情報
+      print(f"TensorFlow version: {tf.__version__}")
+      print(f"GPU devices: {tf.config.list_physical_devices('GPU')}")
+      
+      gpus = tf.config.list_physical_devices('GPU')
+      if not gpus:
+          print("❌ GPUが検出されませんでした")
+          exit(1)
+      
+      # GPU詳細情報
+      for i, gpu in enumerate(gpus):
+          details = tf.config.experimental.get_device_details(gpu)
+          print(f"GPU {i}: {details.get('device_name', 'Unknown')}")
+          print(f"Compute capability: {details.get('compute_capability', 'Unknown')}")
+      
+      # GPU設定
+      try:
+          for gpu in gpus:
+              tf.config.experimental.set_memory_growth(gpu, True)
+      except RuntimeError as e:
+          print(f"GPU設定エラー: {e}")
+      
+      print("\n�� TensorFlow GPU計算テスト開始...")
+      
+      with tf.device('/GPU:0'):
+          # 小規模テスト
+          print("1. 小規模行列演算テスト...")
+          a = tf.random.normal([1000, 1000])
+          b = tf.random.normal([1000, 1000])
+          start_time = time.time()
+          c = tf.matmul(a, b)
+          small_time = time.time() - start_time
+          print(f"   小規模演算完了: {small_time:.4f}秒")
+          
+          # 中規模テスト
+          print("2. 中規模行列演算テスト...")
+          a = tf.random.normal([5000, 5000])
+          b = tf.random.normal([5000, 5000])
+          start_time = time.time()
+          c = tf.matmul(a, b)
+          medium_time = time.time() - start_time
+          print(f"   中規模演算完了: {medium_time:.4f}秒")
+          
+          # CNN演算テスト
+          print("3. CNN演算テスト...")
+          try:
+              x = tf.random.normal([32, 224, 224, 3])  # バッチサイズ32の画像
+              filters = tf.random.normal([3, 3, 3, 64])
+              start_time = time.time()
+              conv_result = tf.nn.conv2d(x, filters, strides=1, padding='SAME')
+              cnn_time = time.time() - start_time
+              print(f"   CNN演算完了: {cnn_time:.4f}秒")
+              print(f"   結果形状: {conv_result.shape}")
+          except Exception as e:
+              print(f"   CNN演算エラー: {e}")
+          
+          # Mixed Precision テスト
+          print("4. Mixed Precision テスト...")
+          try:
+              policy = tf.keras.mixed_precision.Policy('mixed_bfloat16')
+              tf.keras.mixed_precision.set_global_policy(policy)
+              
+              a = tf.random.normal([2048, 2048], dtype=tf.bfloat16)
+              b = tf.random.normal([2048, 2048], dtype=tf.bfloat16)
+              start_time = time.time()
+              c = tf.matmul(a, b)
+              mixed_time = time.time() - start_time
+              print(f"   Mixed Precision演算完了: {mixed_time:.4f}秒")
+          except Exception as e:
+              print(f"   Mixed Precision演算エラー: {e}")
+      
+      print("\n✅ TensorFlow H100 NVLテスト完了")
+      print("=" * 50)
+

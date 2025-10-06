@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cuda-devicequery
+  namespace: ml-benchmark
+spec:
+  containers:
+  - name: cuda-sample
+    image: nvidia/cuda:12.0-runtime-ubuntu20.04
+    command: ["/bin/bash"]
+    args: 
+      - "-c" 
+      - |
+        apt-get update && apt-get install -y cuda-samples-12-0
+        cd /usr/local/cuda/samples/1_Utilities/deviceQuery
+        make && ./deviceQuery
+    resources:
+      limits:
+        nvidia.com/gpu: 1
+  nodeSelector:
+    kubernetes.io/hostname: dlcsv1
+  tolerations:
+  - key: dedicated
+    operator: Equal
+    value: gpu-compute
+    effect: NoSchedule
+  restartPolicy: Never

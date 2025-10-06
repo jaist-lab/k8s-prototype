@@ -1,0 +1,397 @@
+# prometheus-cluster-values.yaml
+# PVC修正版 - ストレージエラー解決
+
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+
+## Prometheus Configuration
+prometheus:
+  enabled: true
+  
+  prometheusSpec:
+    # GPU環境保護: affinityを使用してGPUノード除外
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["node101", "node102", "node103", "node104","node105", "master"]
+        preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["node101", "node102", "node103", "node104","node105"]
+    
+    # マスターノードTaint toleration
+    tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      effect: NoSchedule
+      operator: Exists
+    
+    # リソース制限
+    resources:
+      limits:
+        cpu: 1500m
+        memory: 6Gi
+      requests:
+        cpu: 500m
+        memory: 2Gi
+    
+    # 🔧 修正: ストレージ設定（selector削除）
+    retention: 7d
+    retentionSize: 30GB
+    
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 50Gi
+    
+    # Remote Write設定（外部Prometheus送信）
+    remoteWrite:
+    - url: "http://172.16.100.12:9090/api/v1/write"
+      name: "external-prometheus"
+      queueConfig:
+        maxSamplesPerSend: 5000
+        maxShards: 100
+        capacity: 50000
+      writeRelabelConfigs:
+      - sourceLabels: [__name__]
+        regex: 'DCGM_.*|node_.*|kube_.*|gpu_.*'
+        action: keep
+    
+    # スクレイプ設定
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    
+    # 外部ラベル
+    externalLabels:
+      cluster: "gpu-cluster"
+      region: "datacenter"
+    
+    # 🔧 重要修正: ServiceMonitorSelector緩和
+    serviceMonitorSelector: {}
+    podMonitorSelector: {}
+    ruleSelector: {}
+    
+    # セキュリティ設定
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      fsGroup: 2000
+    
+    # ログレベル設定
+    logLevel: info
+    logFormat: logfmt
+
+  # Prometheus NodePort設定
+  service:
+    type: NodePort
+    nodePort: 32090
+    port: 9090
+    targetPort: 9090
+
+## Grafana Configuration
+grafana:
+  enabled: true
+  
+  # GPU環境保護
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values: ["node101", "node102", "node103", "node104","node105", "master"]
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values: ["node101", "node102", "node103", "node104","node105"]
+  
+  # マスターノードTaint toleration
+  tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    effect: NoSchedule
+    operator: Exists
+  
+  # リソース制限
+  resources:
+    limits:
+      cpu: 500m
+      memory: 1Gi
+    requests:
+      cpu: 200m
+      memory: 512Mi
+  
+  # 管理者設定
+  adminUser: admin
+  adminPassword: jaileon02
+  
+  # サービス設定（NodePort）
+  service:
+    type: NodePort
+    nodePort: 32000
+    port: 80
+    targetPort: 3000
+  
+  # ストレージ設定
+  persistence:
+    enabled: true
+    storageClassName: local-path
+    size: 5Gi
+  
+  # デフォルトダッシュボード
+  defaultDashboardsEnabled: true
+  
+  # データソース設定
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+      - name: Prometheus-Cluster
+        type: prometheus
+        url: http://prometheus-cluster-kube-pr-prometheus:9090
+        access: proxy
+        isDefault: true
+        editable: true
+        jsonData:
+          timeInterval: "15s"
+          queryTimeout: "60s"
+      
+      - name: Prometheus-ClusterIP-Backup
+        type: prometheus
+        url: http://10.233.6.58:9090
+        access: proxy
+        isDefault: false
+        editable: true
+        jsonData:
+          timeInterval: "15s"
+          queryTimeout: "60s"
+        
+      - name: External-Prometheus
+        type: prometheus
+        url: http://172.16.100.12:9090
+        access: proxy
+        isDefault: false
+        editable: true
+        jsonData:
+          timeInterval: "30s"
+          queryTimeout: "60s"
+
+## AlertManager Configuration  
+alertmanager:
+  enabled: true
+  
+  alertmanagerSpec:
+    # GPU環境保護
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["node101", "node102", "node103", "node104","node105", "master"]
+        preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["node101", "node102", "node103", "node104","node105"]
+    
+    # マスターノードTaint toleration
+    tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      effect: NoSchedule
+      operator: Exists
+    
+    resources:
+      limits:
+        cpu: 300m
+        memory: 512Mi
+      requests:
+        cpu: 100m
+        memory: 256Mi
+    
+    # 🔧 修正: AlertManager ストレージ設定（selector削除）
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+## Node Exporter Configuration
+nodeExporter:
+  enabled: true
+  
+  # 全ノード（GPUノード含む）で稼働
+  resources:
+    limits:
+      cpu: 200m
+      memory: 200Mi
+    requests:
+      cpu: 100m
+      memory: 100Mi
+  
+  # ServiceMonitor設定
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+    scrapeTimeout: 10s
+    path: /metrics
+    scheme: http
+    honorLabels: true
+    relabelings:
+    - sourceLabels: [__meta_kubernetes_pod_node_name]
+      targetLabel: instance
+    - targetLabel: job
+      replacement: node-exporter
+    metricRelabelings: []
+  
+  # Service設定
+  service:
+    enabled: true
+    type: ClusterIP
+    port: 9100
+    targetPort: 9100
+    portName: http-metrics
+  
+  # DaemonSet設定
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+
+## Kube State Metrics Configuration
+kubeStateMetrics:
+  enabled: true
+  
+  # GPU環境保護
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values: ["node101", "node102", "node103", "node104","node105", "master"]
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values: ["node101", "node102", "node103", "node104","node105"]
+  
+  # マスターノードTaint toleration
+  tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    effect: NoSchedule
+    operator: Exists
+  
+  resources:
+    limits:
+      cpu: 300m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+## Prometheus Operator Configuration
+prometheusOperator:
+  enabled: true
+  
+  # GPU環境保護
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values: ["node101", "node102", "node103", "node104","node105", "master"]
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values: ["node101", "node102", "node103", "node104","node105"]
+
+  # マスターノードTaint toleration
+  tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    effect: NoSchedule
+    operator: Exists
+
+  # リソース設定
+  resources:
+    limits:
+      cpu: 300m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  
+  # ログレベル設定
+  logLevel: info
+  logFormat: logfmt
+
+## カスタムアラートルール
+additionalPrometheusRulesMap:
+  gpu-monitoring-rules:
+    groups:
+    - name: gpu.rules
+      rules:
+      - alert: GPUHighUtilization
+        expr: DCGM_FI_DEV_GPU_UTIL > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU utilization is high"
+          description: "GPU {{ $labels.gpu }} on {{ $labels.instance }} has been at {{ $value }}% utilization for more than 5 minutes."
+      
+      - alert: NodeHighCPU
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node CPU usage is high"
+          description: "Node {{ $labels.instance }} has been at {{ $value }}% CPU utilization for more than 5 minutes."
+      
+      - alert: NodeHighMemory
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node memory usage is high"
+          description: "Node {{ $labels.instance }} has been at {{ $value }}% memory utilization for more than 5 minutes."
+
+## 最終設定確認用コメント
+# 🎯 重要な修正点:
+# 1. serviceMonitorSelector: {} - 全ServiceMonitorを対象
+# 2. podMonitorSelector: {} - 全PodMonitorを対象  
+# 3. ruleSelector: {} - 全PrometheusRuleを対象
+# 4. GPU環境保護: GPU専用ノード（dlcsv1, dlcsv2）除外
+# 5. NodePort: Prometheus(32090), Grafana(32000)
+# 6. Remote Write: 外部Prometheus(172.16.100.12:9090)連携
+# 7. カスタムアラート: GPU/CPU/メモリ監視ルール

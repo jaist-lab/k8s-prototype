@@ -1,0 +1,226 @@
+# argocd-values.yaml
+# ArgoCD Helm設定ファイル（insecure設定修正版）
+
+global:
+  image:
+    repository: quay.io/argoproj/argocd
+    tag: v2.12.3
+  
+  # GPU環境保護設定
+  affinity: &gpu-protection-affinity
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values: ["node101", "node102", "node103", "node104","node105", "master"]
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values: ["node101", "node102", "node103", "node104","node105"]
+
+  # マスターノードTaint toleration
+  tolerations: &master-tolerations
+  - key: node-role.kubernetes.io/control-plane
+    effect: NoSchedule
+    operator: Exists
+
+## ArgoCD Server設定
+server:
+  # GPU環境保護
+  affinity: *gpu-protection-affinity
+  tolerations: *master-tolerations
+
+  # リソース制限
+  resources:
+    limits:
+      cpu: 500m
+      memory: 1Gi
+    requests:
+      cpu: 200m
+      memory: 512Mi
+
+  # 外部アクセス設定（NodePort）
+  service:
+    type: NodePort
+    nodePortHttps: 32443
+    nodePortHttp: 30080  # HTTPポート明示的設定
+    port: 443
+    targetPort: 8080
+
+  # 🔧 重要: Server引数設定（CLI接続対応）
+  extraArgs:
+    - --insecure
+    - --grpc-web
+    - --repo-server-strict-tls=false
+    - --dex-server-strict-tls=false
+
+  # Health Check設定
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: 8080
+      scheme: HTTP
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 5
+    successThreshold: 1
+    failureThreshold: 3
+
+  readinessProbe:
+    httpGet:
+      path: /healthz
+      port: 8080
+      scheme: HTTP
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 1
+    successThreshold: 1
+    failureThreshold: 3
+
+  # FQDN対応設定
+  config:
+    url: https://argocd.cluster.local:32443
+    dex.config: |
+      logger:
+        level: debug
+        format: text
+
+  # 管理者設定
+  configs:
+    secret:
+      argocdServerAdminPassword: $2a$10$mivhwttXM2VwvqUfpSuaa.nkn8OTSnDtGd4g5.3nLPgbcgN8LfF.u  # gpu-admin-2024
+      argocdServerAdminPasswordMtime: "2024-01-01T00:00:00Z"
+    
+    # 🔧 重要: CLI接続用ConfigMap設定
+    cm:
+      server.insecure: "true"  # CLI接続用
+      server.grpc.web: "true"  # gRPC-Web有効化
+      server.disable.auth: "false"
+      timeout.hard.reconciliation: "0"
+      timeout.reconciliation: "180s"
+      server.basehref: "/"
+      server.rootpath: ""
+
+  # Ingress無効化（NodePort使用）
+  ingress:
+    enabled: false
+
+  # 🔧 修正: メトリクス設定（監視統合対応）
+  metrics:
+    enabled: true
+    service:
+      servicePort: 8083
+      labels:
+        app.kubernetes.io/name: argocd-server-metrics
+        release: prometheus-cluster
+
+  # RBAC設定
+  rbacConfig:
+    policy.default: role:readonly
+    policy.csv: |
+      p, role:admin, applications, *, */*, allow
+      p, role:admin, certificates, *, *, allow
+      p, role:admin, clusters, *, *, allow
+      p, role:admin, repositories, *, *, allow
+      g, argocd-admins, role:admin
+
+## Application Controller設定
+controller:
+  # GPU環境保護
+  affinity: *gpu-protection-affinity
+  tolerations: *master-tolerations
+
+  # リソース制限
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+
+  # 🔧 修正: メトリクス設定（監視統合対応）
+  metrics:
+    enabled: true
+    service:
+      servicePort: 8082
+      labels:
+        app.kubernetes.io/name: argocd-metrics
+        release: prometheus-cluster
+
+## Repository Server設定
+repoServer:
+  # GPU環境保護
+  affinity: *gpu-protection-affinity
+  tolerations: *master-tolerations
+
+  # リソース制限
+  resources:
+    limits:
+      cpu: 500m
+      memory: 1Gi
+    requests:
+      cpu: 200m
+      memory: 512Mi
+
+  # 🔧 修正: メトリクス設定（監視統合対応）
+  metrics:
+    enabled: true
+    service:
+      servicePort: 8084
+      labels:
+        app.kubernetes.io/name: argocd-repo-server-metrics
+        release: prometheus-cluster
+
+## Dex Server設定
+dex:
+  # GPU環境保護
+  affinity: *gpu-protection-affinity
+  tolerations: *master-tolerations
+
+  # リソース制限
+  resources:
+    limits:
+      cpu: 200m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+## Redis設定
+redis:
+  # GPU環境保護
+  affinity: *gpu-protection-affinity
+  tolerations: *master-tolerations
+
+  # リソース制限
+  resources:
+    limits:
+      cpu: 200m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+  # 永続化設定
+  persistence:
+    enabled: true
+    storageClass: local-path
+    size: 5Gi
+
+## ApplicationSet Controller設定
+applicationSet:
+  # GPU環境保護
+  affinity: *gpu-protection-affinity
+  tolerations: *master-tolerations
+
+## Notifications Controller設定
+notifications:
+  # GPU環境保護
+  affinity: *gpu-protection-affinity
+  tolerations: *master-tolerations

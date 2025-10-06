@@ -1,0 +1,84 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: optimum-benchmark-scheduled
+  namespace: ml-benchmark
+  labels:
+    app: optimum-benchmark
+spec:
+  schedule: "0 2 * * 0"  # 毎週日曜日2時に実行
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: optimum-benchmark
+            type: scheduled
+        spec:
+          restartPolicy: OnFailure
+          nodeSelector:
+            nvidia.com/gpu.present: "true"
+          tolerations:
+          - key: dedicated
+            operator: Equal
+            value: gpu-compute
+            effect: NoSchedule
+          - key: nvidia.com/gpu
+            operator: Exists
+            effect: NoSchedule
+          containers:
+          - name: benchmark-suite
+            image: ghcr.io/huggingface/optimum-benchmark:latest-cuda
+            imagePullPolicy: IfNotPresent
+            
+            env:
+            - name: OUTPUT_DIR
+              value: "/results/scheduled"
+            - name: HF_HOME
+              value: "/models/cache"
+            
+            resources:
+              limits:
+                nvidia.com/gpu: 1
+                memory: "16Gi"
+                cpu: "8"
+              requests:
+                nvidia.com/gpu: 1
+                memory: "8Gi"
+                cpu: "4"
+                
+            volumeMounts:
+            - name: benchmark-configs
+              mountPath: /configs
+              readOnly: true
+            - name: models-storage
+              mountPath: /models
+            - name: results-storage
+              mountPath: /results
+              
+            command: ["/bin/bash"]
+            args:
+            - -c
+            - |
+              echo "Starting scheduled benchmark suite..."
+              
+              configs=("pytorch_bert.yaml" "onnx_resnet.yaml")
+              
+              for config in "${configs[@]}"; do
+                echo "Running benchmark with config: $config"
+                python /app/benchmark_runner.py
+                sleep 60
+              done
+              
+              echo "Scheduled benchmark suite completed"
+              
+          volumes:
+          - name: benchmark-configs
+            configMap:
+              name: benchmark-configs
+          - name: models-storage
+            persistentVolumeClaim:
+              claimName: optimum-benchmark-models-pvc
+          - name: results-storage
+            persistentVolumeClaim:
+              claimName: optimum-benchmark-results-pvc

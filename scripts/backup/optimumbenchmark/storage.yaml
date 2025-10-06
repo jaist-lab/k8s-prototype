@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: optimum-benchmark-models-pv
+  labels:
+    type: local
+    app: optimum-benchmark
+spec:
+  storageClassName: manual
+  capacity:
+    storage: 50Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: /mnt/optimum-models
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: optimum-benchmark-models-pvc
+  namespace: ml-benchmark
+  labels:
+    app: optimum-benchmark
+spec:
+  storageClassName: manual
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: optimum-benchmark-results-pv
+  labels:
+    type: local
+    app: optimum-benchmark
+spec:
+  storageClassName: manual
+  capacity:
+    storage: 100Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: /mnt/benchmark-results
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: optimum-benchmark-results-pvc
+  namespace: ml-benchmark
+  labels:
+    app: optimum-benchmark
+spec:
+  storageClassName: manual
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 100Gi

@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-html
+  namespace: ml-benchmark
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8">
+      <title>Optimum-Benchmark Dashboard</title>
+      <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; padding: 20px; }
+        h1 { color: #333; }
+        .container { max-width: 800px; margin: auto; }
+        a { color: #007BFF; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <h1>Optimum-Benchmark Results Dashboard</h1>
+        <p>Welcome to the benchmark results dashboard. You can browse the raw JSON results from the links below.</p>
+        <p>
+          <a href="/results/">Browse All Results</a>
+        </p>
+        <h2>Benchmark Jobs</h2>
+        <p>The latest benchmark job results are available here:</p>
+        <ul>
+          <li><a href="/results/pytorch-bert/benchmark_report.json">PyTorch BERT Report</a></li>
+          <li><a href="/results/vllm-llama/benchmark_report.json">vLLM Llama Report</a></li>
+        </ul>
+      </div>
+    </body>
+    </html>

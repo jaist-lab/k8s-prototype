@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: benchmark-dashboard
+  namespace: ml-benchmark
+  labels:
+    app: benchmark-dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: benchmark-dashboard
+  template:
+    metadata:
+      labels:
+        app: benchmark-dashboard
+    spec:
+      containers:
+      - name: dashboard
+        image: nginx:alpine
+        ports:
+        - containerPort: 80
+        volumeMounts:
+        - name: dashboard-config
+          mountPath: /etc/nginx/nginx.conf
+          subPath: nginx.conf
+        - name: dashboard-html
+          mountPath: /usr/share/nginx/html
+        - name: results-storage
+          mountPath: /results
+          readOnly: true
+      volumes:
+      - name: dashboard-config
+        configMap:
+          name: dashboard-config
+      - name: dashboard-html
+        configMap:
+          name: dashboard-html
+      - name: results-storage
+        persistentVolumeClaim:
+          claimName: optimum-benchmark-results-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: benchmark-dashboard-service
+  namespace: ml-benchmark
+  labels:
+    app: benchmark-dashboard
+spec:
+  type: NodePort
+  ports:
+  - port: 80
+    targetPort: 80
+    nodePort: 31888
+    name: http
+  selector:
+    app: benchmark-dashboard

@@ -1,0 +1,82 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pytorch-bert-benchmark
+  namespace: ml-benchmark
+  labels:
+    app: optimum-benchmark
+    benchmark-type: pytorch
+spec:
+  template:
+    metadata:
+      labels:
+        app: optimum-benchmark
+        benchmark-type: pytorch
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      - key: "dedicated"
+        operator: "Equal"
+        value: "gpu-compute"
+        effect: "NoSchedule"
+      containers:
+      - name: benchmark
+        image: ghcr.io/huggingface/optimum-benchmark:latest-cuda
+        imagePullPolicy: IfNotPresent
+        
+        env:
+        - name: BENCHMARK_CONFIG
+          value: "pytorch_bert.yaml"
+        - name: OUTPUT_DIR
+          value: "/results/pytorch-bert"
+        - name: CUDA_VISIBLE_DEVICES
+          value: "0"
+        - name: HF_HOME
+          value: "/models/cache"
+        
+        resources:
+          limits:
+            nvidia.com/gpu: 1
+            memory: "16Gi"
+            cpu: "8"
+          requests:
+            nvidia.com/gpu: 1
+            memory: "8Gi"
+            cpu: "4"
+            
+        volumeMounts:
+        - name: benchmark-configs
+          mountPath: /configs
+          readOnly: true
+        - name: models-storage
+          mountPath: /models
+        - name: results-storage
+          mountPath: /results
+        - name: benchmark-runner
+          mountPath: /app
+          
+        command: ["python"]
+        args: ["/app/benchmark_runner.py"]
+        
+      volumes:
+      - name: benchmark-configs
+        configMap:
+          name: benchmark-configs
+      - name: models-storage
+        persistentVolumeClaim:
+          claimName: optimum-benchmark-models-pvc
+      - name: results-storage
+        persistentVolumeClaim:
+          claimName: optimum-benchmark-results-pvc
+      - name: benchmark-runner
+        configMap:
+          name: benchmark-configs
+          items:
+          - key: benchmark_runner.py
+            path: benchmark_runner.py
+            mode: 0755

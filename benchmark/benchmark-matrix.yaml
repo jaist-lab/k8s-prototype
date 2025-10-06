@@ -1,0 +1,173 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: benchmark-matrix-
+  namespace: argo
+spec:
+  serviceAccountName: argo
+  entrypoint: main
+  tolerations:
+  - key: dedicated
+    operator: Equal
+    value: gpu-compute
+    effect: NoSchedule
+  arguments:
+    parameters:
+    - name: models
+      value: '["gpt-4", "claude-3", "llama-2"]'
+    - name: tasks  
+      value: '["hellaswag", "mmlu", "gsm8k"]'
+    - name: batch-sizes
+      value: '[8, 16, 32]'
+    - name: experiment-matrix
+      value: |
+        [
+          {"model": "gpt-4", "task": "hellaswag", "batch": 8},
+          {"model": "gpt-4", "task": "mmlu", "batch": 16},
+          {"model": "claude-3", "task": "gsm8k", "batch": 32},
+          {"model": "llama-2", "task": "hellaswag", "batch": 16}
+        ]
+      
+  templates:
+  - name: main
+    steps:
+    # Step 1: 環境準備
+    - - name: setup
+        template: setup-env
+    
+    # Step 2: 並列実験実行
+    - - name: run-benchmark
+        template: benchmark-task
+        arguments:
+          parameters:
+          - name: model
+            value: "{{item.model}}"
+          - name: task
+            value: "{{item.task}}"
+          - name: batch-size
+            value: "{{item.batch}}"
+        withParam: "{{workflow.parameters.experiment-matrix}}"
+    
+    # Step 3: 結果集約
+    - - name: aggregate
+        template: collect-results
+        arguments:
+          artifacts:
+          - name: results
+            from: "{{steps.run-benchmark.outputs.artifacts.result}}"
+
+  - name: setup-env
+    container:
+      image: alpine:latest
+      command: [sh, -c]
+      args:
+      - |
+        echo "Setting up benchmark environment..."
+        echo "GPU environment ready"
+        mkdir -p /tmp/benchmark-setup
+        echo "setup-complete" > /tmp/benchmark-setup/status
+      resources:
+        requests:
+          memory: "256Mi"
+          cpu: "100m"
+
+  - name: benchmark-task
+    inputs:
+      parameters:
+      - name: model
+      - name: task
+      - name: batch-size
+    outputs:
+      artifacts:
+      - name: result
+        path: /tmp/result.json
+    container:
+      image: pytorch/pytorch:2.1.0-cuda12.1-cudnn8-runtime
+      command: [python, -c]
+      args:
+      - |
+        import json
+        import torch
+        import time
+        
+        # パラメータ取得
+        model = "{{inputs.parameters.model}}"
+        task = "{{inputs.parameters.task}}"
+        batch_size = int("{{inputs.parameters.batch-size}}")
+        
+        print(f"=== Benchmark: {model} on {task} ===")
+        print(f"Batch size: {batch_size}")
+        
+        # GPU確認
+        if torch.cuda.is_available():
+            gpu_name = torch.cuda.get_device_name(0)
+            print(f"GPU: {gpu_name}")
+        else:
+            print("GPU not available")
+        
+        # ダミーベンチマーク実行
+        start_time = time.time()
+        
+        # 実際のlm-eval実行をシミュレート
+        if torch.cuda.is_available():
+            # GPU処理をシミュレート
+            data = torch.randn(batch_size, 512, device='cuda')
+            for _ in range(10):
+                result = torch.matmul(data, data.T)
+            torch.cuda.synchronize()
+        
+        end_time = time.time()
+        duration = end_time - start_time
+        
+        # 結果保存
+        result_data = {
+            "model": model,
+            "task": task,
+            "batch_size": batch_size,
+            "duration": duration,
+            "gpu_used": torch.cuda.is_available(),
+            "timestamp": time.time()
+        }
+        
+        with open('/tmp/result.json', 'w') as f:
+            json.dump(result_data, f, indent=2)
+        
+        print(f"Benchmark completed in {duration:.3f}s")
+        print("Results saved to /tmp/result.json")
+      
+      resources:
+        requests:
+          nvidia.com/gpu: "1"
+          memory: "4Gi"
+          cpu: "2"
+        limits:
+          nvidia.com/gpu: "1"
+          memory: "8Gi"
+          cpu: "4"
+
+  - name: collect-results
+    inputs:
+      artifacts:
+      - name: results
+        path: /tmp/input-results
+    container:
+      image: alpine:latest
+      command: [sh, -c]
+      args:
+      - |
+        echo "=== Collecting Benchmark Results ==="
+        
+        # 結果ファイルがあれば表示
+        if [ -f /tmp/input-results ]; then
+          echo "Results found:"
+          cat /tmp/input-results
+        else
+          echo "No results file found"
+          find /tmp -name "*.json" -exec cat {} \;
+        fi
+        
+        echo "=== Collection Complete ==="
+      resources:
+        requests:
+          memory: "256Mi"
+          cpu: "100m"
